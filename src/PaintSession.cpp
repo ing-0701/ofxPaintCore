@@ -45,6 +45,7 @@ void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
 void PaintSession::beginStroke(const glm::vec2 & position) {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) return;
 	if (!initialized || isDrawing()) return;
+	if (!getLayer(selectedLayerId).visible) return;
     activeBrush = brushSettings;
     previewDirty = true;
     previewReady = false;
@@ -376,6 +377,15 @@ bool PaintSession::selectLayer(int id) {
     if (isDrawing() || findLayerIndex(id) < 0) return false;
     selectedLayerId = id;
     return true;
+}
+
+bool PaintSession::setLayerVisible(int id, bool visible) {
+	if (isDrawing() || findLayerIndex(id) < 0) {
+		return false;
+	}
+
+	getLayer(id).visible = visible;
+	return true;
 }
 
 bool PaintSession::pointerPressed(const glm::vec2& p) {

@@ -73,6 +73,7 @@ public:
 	int canvasHeight = 0;
     int getSelectedLayerId() const { return selectedLayerId; }
     bool selectLayer(int id);
+	bool setLayerVisible(int id, bool visible);
     bool isDrawing() const { return strokeLayerId != 0; }
     bool canUndo() const { return !isDrawing() && historyManager.canUndo(); }
     bool canRedo() const { return !isDrawing() && historyManager.canRedo(); }

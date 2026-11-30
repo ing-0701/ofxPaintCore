@@ -11,6 +11,7 @@ class Layer {
 public:
 	const int id;
 	std::string name;
+	bool visible = true;
 	ofFbo canvas;
 
 	Layer(

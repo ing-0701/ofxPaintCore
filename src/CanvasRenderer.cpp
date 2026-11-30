@@ -13,6 +13,10 @@ void CanvasRenderer::draw(
 	for (auto it = layers.rbegin(); it != layers.rend(); ++it) {
 		const Layer & layer = **it;
 
+		if (!layer.visible) {
+			continue;
+		}
+
 		ofFbo & source = (layer.id == previewLayerId)
 			? engine.getStrokePreview()
 			: (*it)->canvas;

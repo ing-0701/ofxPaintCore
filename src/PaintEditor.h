@@ -169,6 +169,7 @@ public:
 
 		ofPushStyle();
 		ofEnableAlphaBlending();
+
 		ofSetColor(255);
 
 		ofDrawBitmapString(
@@ -220,10 +221,24 @@ public:
 				selected ? ofColor(70, 120, 180) : ofColor(60));
 			ofDrawRectangle(rect);
 
-			ofSetColor(255);
+			// 非表示レイヤーは名前を少し暗くする。
+			ofSetColor(layer.visible ? 255 : 150);
 			ofDrawBitmapString(
 				layer.name,
 				rect.x + 6.0f,
+				rect.y + 17.0f);
+
+			// 表示切り替えボタン
+			const auto buttonRect = visibilityButtonRect(i);
+
+			ofSetColor(
+				layer.visible ? ofColor(65, 135, 85) : ofColor(45));
+			ofDrawRectangle(buttonRect);
+
+			ofSetColor(255);
+			ofDrawBitmapString(
+				layer.visible ? "ON" : "OFF",
+				buttonRect.x + 8.0f,
 				rect.y + 17.0f);
 		}
 
@@ -262,8 +277,17 @@ public:
 					continue;
 				}
 
-				const int layerId = layers[index]->id;
+				const auto & layer = *layers[index];
+				const int layerId = layer.id;
 
+				// ボタンでは表示だけを切り替える。
+				// 選択変更やドラッグ開始は行わない。
+				if (visibilityButtonRect(i).inside(x, y)) {
+					paint.setLayerVisible(layerId, !layer.visible);
+					return;
+				}
+
+				// 行のそれ以外の部分は、従来どおり選択・並べ替えに使う。
 				if (paint.selectLayer(layerId)) {
 					layerList.beginDrag(layerId);
 					draggingLayer = true;
@@ -390,6 +414,16 @@ private:
 	ofxToggle pen;
 	BrushControls brushControls;
 	ofxButton undo, redo, clear, add, remove;
+
+	ofRectangle visibilityButtonRect(int visibleRow) const {
+		const auto row = layerList.rowRect(visibleRow);
+
+		return ofRectangle(
+			row.getRight() - 48.0f,
+			row.y + 2.0f,
+			44.0f,
+			row.height - 4.0f);
+	}
 
 	bool containsUi(float x, float y) const {
 		if (picker.bounds().inside(x, y)) {
