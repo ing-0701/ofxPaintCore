@@ -20,7 +20,7 @@ public:
 
 	// ペイントソフト側で描画方式を指定しなかった場合のデフォルト描画方式
 	static void drawNormalLayer(const Layer & layer, ofFbo & source);
-	static void drawNormalImage(ofFbo & source);
+	static void drawNormalImage(ofFbo & source, float opacity = 1.0f);
 };
 
 }

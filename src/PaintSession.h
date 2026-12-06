@@ -74,6 +74,7 @@ public:
     int getSelectedLayerId() const { return selectedLayerId; }
     bool selectLayer(int id);
 	bool setLayerVisible(int id, bool visible);
+	bool setLayerOpacity(int id, float opacity);
     bool isDrawing() const { return strokeLayerId != 0; }
     bool canUndo() const { return !isDrawing() && historyManager.canUndo(); }
     bool canRedo() const { return !isDrawing() && historyManager.canRedo(); }
@@ -122,6 +123,7 @@ public:
 
 private:
     ofFbo historySwapFbo;
+	ofFbo layerOpacityFbo;
     int selectedLayerId = 0;
     int nextLayerId = 1;
     int strokeLayerId = 0;

@@ -1,16 +1,21 @@
 #include "ColorPicker.h"
+#include <algorithm>
 
 namespace paintcoreui {
 
 void ColorPicker::setup(float x, float y, float displaySize) {
-	// 大きさが0以下になることを防ぐ
-	const float size = displaySize >= 1.0f ? displaySize : 1.0f;
+	setup(x, y, { displaySize, displaySize }, { displaySize, 30.0f });
+}
 
-	pickerRect.set(x, y, size, size);
+void ColorPicker::setup(
+	float x, float y, glm::vec2 pickerSize, glm::vec2 hueSize) {
 
-	hue.setup("Hue", 0.0f, 0.0f, 1.0f);
-	hue.setSize(size, 30);
-	hue.setPosition(x, y + size + 2);
+	pickerRect.set(x, y,
+		std::max(1.0f, pickerSize.x), std::max(1.0f, pickerSize.y));
+
+	hue.setup("Hue", 0.0f, 0.0f, 1.0f,
+		std::max(1.0f, hueSize.x), std::max(1.0f, hueSize.y));
+	hue.setPosition(x, pickerRect.getBottom() + 2.0f);
 
 	// 色の画像の解像度は、表示サイズに関係なく256×256
 	pixels.allocate(SIZE, SIZE, OF_PIXELS_RGBA);

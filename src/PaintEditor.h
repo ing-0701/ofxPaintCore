@@ -7,6 +7,7 @@
 #include "ofxGui.h"
 #include "LayerList.h"
 #include <algorithm>
+#include <vector>
 
 namespace paintcoreui {
 
@@ -20,6 +21,101 @@ struct PaintEditorLayout {
 	glm::vec2 layerAreaPosition { 0.0f, 0.0f };
 	int visibleLayerRows = 5;
 	float backgroundWidth = 100.0f;
+
+	glm::vec2 brushPickerSize { 256.0f, 256.0f };
+	glm::vec2 brushHueSize { 256.0f, 30.0f };
+
+	glm::vec2 brushHeaderSize { 256.0f, 18.0f };
+	glm::vec2 penToggleSize { 256.0f, 18.0f };
+	glm::vec2 penSizeSliderSize { 256.0f, 30.0f };
+	glm::vec2 penAlphaSliderSize { 256.0f, 30.0f };
+	glm::vec2 eraserSizeSliderSize { 256.0f, 30.0f };
+	glm::vec2 eraserAlphaSliderSize { 256.0f, 30.0f };
+	glm::vec2 undoButtonSize { 256.0f, 18.0f };
+	glm::vec2 redoButtonSize { 256.0f, 18.0f };
+	glm::vec2 clearButtonSize { 256.0f, 18.0f };
+
+	float backgroundButtonHeight = 30.0f;
+	// 0の成分は既存のbackgroundWidthを使う。
+	glm::vec2 backgroundPickerSize { 0.0f, 0.0f };
+	glm::vec2 backgroundHueSize { 0.0f, 30.0f };
+
+	glm::vec2 addLayerButtonSize { 256.0f, 30.0f };
+	glm::vec2 deleteLayerButtonSize { 256.0f, 30.0f };
+	glm::vec2 layerRowSize { 256.0f, 24.0f };
+	glm::vec2 layerVisibilityButtonSize { 44.0f, 20.0f };
+
+	// スライダーを使うアプリだけ有効にする。
+	bool showLayerOpacity = false;
+	glm::vec2 layerOpacitySliderSize { 256.0f, 24.0f };
+
+	float layerListTop() const {
+		return layerAreaPosition.y
+			+ addLayerButtonSize.y + 4.0f
+			+ deleteLayerButtonSize.y + 4.0f
+			+ (showLayerOpacity ? layerOpacitySliderSize.y + 4.0f : 0.0f);
+	}
+
+	float layerAreaBottom() const {
+		return layerListTop() + layerRowSize.y * std::max(1, visibleLayerRows);
+	}
+};
+
+class SizedBrushPanel : public ofxPanel {
+public:
+	void clearSizedControls() {
+		ofxPanel::clear();
+		controlSizes.clear();
+	}
+
+	void addSized(ofxBaseGui & control, glm::vec2 size) {
+		controlSizes.push_back(size);
+		ofxPanel::add(&control);
+	}
+
+	void setHeaderSize(glm::vec2 size) {
+		b.width = std::max(1.0f, size.x);
+		headerHeight = std::max(1.0f, size.y);
+		sizeChangedCB();
+	}
+
+	void setPosition(float x, float y) override {
+		b.setPosition(x, y);
+		sizeChangedCB();
+	}
+
+	void setPosition(const glm::vec3 & position) override {
+		setPosition(position.x, position.y);
+	}
+
+	void sizeChangedCB() override {
+		if (placingControls) {
+			return;
+		}
+		placingControls = true;
+
+		headerRect.set(b.x, b.y, b.width, headerHeight);
+		float y = headerRect.getBottom();
+
+		if (!isMinimized()) {
+			for (std::size_t i = 0; i < collection.size(); ++i) {
+				const auto size = controlSizes[i];
+				const float width = std::clamp(size.x, 1.0f, b.width);
+				const float height = std::max(1.0f, size.y);
+				collection[i]->setShape(b.x, y, width, height);
+				y += height + elementSpacing;
+			}
+		}
+
+		b.height = y - b.y;
+		placingControls = false;
+		setNeedsRedraw();
+	}
+
+private:
+	std::vector<glm::vec2> controlSizes;
+	float headerHeight = 18.0f;
+	bool placingControls = false;
 };
 
 class PaintEditor {
@@ -50,7 +146,7 @@ public:
 		defaultLayout.brushPanelPosition = { x, 484.0f };
 		defaultLayout.backgroundButtonPosition = { x, 312.0f };
 		defaultLayout.layerAreaPosition = {
-			x + controlWidth + 16.0f,
+			x + defaultLayout.brushPickerSize.x + 16.0f,
 			20.0f
 		};
 
@@ -74,20 +170,28 @@ public:
 		picker.setup(
 			layout.colorPickerPosition.x,
 			layout.colorPickerPosition.y,
-			controlWidth);
+			layout.brushPickerSize,
+			layout.brushHueSize);
 		picker.setColor(initialBrush.color);
 
 		// 背景色
 		backgroundButton.setup("Background");
-		backgroundButton.setSize(backgroundControlWidth, 30.0f);
+		backgroundButton.setSize(backgroundControlWidth, layout.backgroundButtonHeight);
 		backgroundButton.setPosition(
 			layout.backgroundButtonPosition.x,
 			layout.backgroundButtonPosition.y);
 
+		const auto backgroundDimension = [this](float value) {
+			return value > 0.0f ? value : backgroundControlWidth;
+		};
+
 		backgroundPicker.setup(
 			layout.backgroundButtonPosition.x,
-			layout.backgroundButtonPosition.y + 34.0f,
-			backgroundControlWidth);
+			backgroundButton.getShape().getBottom() + 4.0f,
+			{ backgroundDimension(layout.backgroundPickerSize.x),
+				backgroundDimension(layout.backgroundPickerSize.y) },
+			{ backgroundDimension(layout.backgroundHueSize.x),
+				layout.backgroundHueSize.y });
 		backgroundPicker.setColor(paint.getBackground());
 
 		backgroundPickerVisible = false;
@@ -104,7 +208,7 @@ public:
 		brushControls.setup(
 			layout.brushPanelPosition.x,
 			layout.brushPanelPosition.y,
-			controlWidth,
+			layout.brushHeaderSize.x,
 			initialBrush,
 			0.1f,
 			8.0f,
@@ -122,19 +226,21 @@ public:
 		const float layerY = layout.layerAreaPosition.y;
 
 		add.setup("Add layer");
-		add.setSize(controlWidth, 30.0f);
+		add.setSize(layout.addLayerButtonSize.x, layout.addLayerButtonSize.y);
 		add.setPosition(layerX, layerY);
 
 		remove.setup("Delete selected layer");
-		remove.setSize(controlWidth, 30.0f);
-		remove.setPosition(layerX, layerY + 34.0f);
+		remove.setSize(layout.deleteLayerButtonSize.x, layout.deleteLayerButtonSize.y);
+		remove.setPosition(layerX, add.getShape().getBottom() + 4.0f);
 
-		layerList.setup(
-			layerX,
-			layerY + 68.0f,
-			controlWidth,
-			24.0f,
-			visibleRows);
+		if (layout.showLayerOpacity) {
+			layerOpacitySlider.setup("Layer opacity", 1.0f, 0.0f, 1.0f,
+				layout.layerOpacitySliderSize.x, layout.layerOpacitySliderSize.y);
+			layerOpacitySlider.setPosition(layerX, remove.getShape().getBottom() + 4.0f);
+			layerOpacitySlider.addListener(this, &PaintEditor::onLayerOpacityChanged);
+		}
+
+		layerList.setup(layerX, layout.layerListTop(), layout.layerRowSize.x, layout.layerRowSize.y, visibleRows);
 
 		// イベント登録
 		clear.addListener(this, &PaintEditor::onClear);
@@ -149,6 +255,9 @@ public:
 	}
 	~PaintEditor() {
 		if (!ready) return;
+		if (layout.showLayerOpacity) {
+			layerOpacitySlider.removeListener(this, &PaintEditor::onLayerOpacityChanged);
+		}
 		clear.removeListener(this, &PaintEditor::onClear);
 		add.removeListener(this, &PaintEditor::onAdd);
 		remove.removeListener(this, &PaintEditor::onRemove);
@@ -192,6 +301,11 @@ public:
 		add.draw();
 		remove.draw();
 
+		if (layout.showLayerOpacity) {
+			syncLayerOpacitySlider();
+			layerOpacitySlider.draw();
+		}
+
 		ofPopStyle();
 
 		const auto & layers = paint.engine.getLayers();
@@ -226,7 +340,7 @@ public:
 			ofDrawBitmapString(
 				layer.name,
 				rect.x + 6.0f,
-				rect.y + 17.0f);
+				rect.getCenter().y + 5.0f);
 
 			// 表示切り替えボタン
 			const auto buttonRect = visibilityButtonRect(i);
@@ -239,7 +353,7 @@ public:
 			ofDrawBitmapString(
 				layer.visible ? "ON" : "OFF",
 				buttonRect.x + 8.0f,
-				rect.y + 17.0f);
+				buttonRect.getCenter().y + 5.0f);
 		}
 
 		ofPopStyle();
@@ -410,19 +524,50 @@ private:
 	ofxButton backgroundButton;
 	ColorPicker picker;
 	ColorPicker backgroundPicker;
-	ofxPanel panel;
+	SizedBrushPanel panel;
+
+	void rebuildBrushPanel() {
+		panel.clearSizedControls();
+		panel.setName("Brush");
+
+		brushControls.penSize.unregisterMouseEvents();
+		brushControls.penAlpha.unregisterMouseEvents();
+		brushControls.eraserSize.unregisterMouseEvents();
+		brushControls.eraserAlpha.unregisterMouseEvents();
+
+		panel.addSized(pen, layout.penToggleSize);
+
+		panelShowsPen = static_cast<bool>(pen);
+		if (panelShowsPen) {
+			panel.addSized(brushControls.penSize, layout.penSizeSliderSize);
+			panel.addSized(brushControls.penAlpha, layout.penAlphaSliderSize);
+		} else {
+			panel.addSized(brushControls.eraserSize, layout.eraserSizeSliderSize);
+			panel.addSized(brushControls.eraserAlpha, layout.eraserAlphaSliderSize);
+		}
+
+		panel.addSized(undo, layout.undoButtonSize);
+		panel.addSized(redo, layout.redoButtonSize);
+		panel.addSized(clear, layout.clearButtonSize);
+		panel.setHeaderSize(layout.brushHeaderSize);
+	}
+
 	ofxToggle pen;
 	BrushControls brushControls;
 	ofxButton undo, redo, clear, add, remove;
 
 	ofRectangle visibilityButtonRect(int visibleRow) const {
 		const auto row = layerList.rowRect(visibleRow);
+		const float width = std::clamp(layout.layerVisibilityButtonSize.x,
+			1.0f, std::max(1.0f, row.width - 4.0f));
+		const float height = std::clamp(layout.layerVisibilityButtonSize.y,
+			1.0f, std::max(1.0f, row.height - 4.0f));
+		const float rightMargin = std::min(4.0f, row.width - width);
 
 		return ofRectangle(
-			row.getRight() - 48.0f,
-			row.y + 2.0f,
-			44.0f,
-			row.height - 4.0f);
+			row.getRight() - rightMargin - width,
+			row.getCenter().y - height * 0.5f,
+			width, height);
 	}
 
 	bool containsUi(float x, float y) const {
@@ -434,7 +579,8 @@ private:
 			|| backgroundButton.getShape().inside(x, y)
 			|| add.getShape().inside(x, y)
 			|| remove.getShape().inside(x, y)
-			|| layerList.bounds().inside(x, y)) {
+			|| layerList.bounds().inside(x, y)
+			|| (layout.showLayerOpacity && layerOpacitySlider.getShape().inside(x, y))) {
 			return true;
 		}
 
@@ -444,36 +590,6 @@ private:
 		}
 
 		return false;
-	}
-
-	void rebuildBrushPanel() {
-		// 部品の値を保持したまま、パネルへの登録だけを組み直す。
-		panel.clear();
-		panel.setName("Brush");
-
-		// 非表示のスライダーが単独でマウス入力を受けないようにする。
-		brushControls.penSize.unregisterMouseEvents();
-		brushControls.penAlpha.unregisterMouseEvents();
-		brushControls.eraserSize.unregisterMouseEvents();
-		brushControls.eraserAlpha.unregisterMouseEvents();
-
-		panel.add(&pen);
-
-		panelShowsPen = static_cast<bool>(pen);
-
-		if (panelShowsPen) {
-			panel.add(&brushControls.penSize);
-			panel.add(&brushControls.penAlpha);
-		} else {
-			panel.add(&brushControls.eraserSize);
-			panel.add(&brushControls.eraserAlpha);
-		}
-
-		panel.add(&undo);
-		panel.add(&redo);
-		panel.add(&clear);
-
-		panel.setWidthElements(controlWidth);
 	}
 
 	void onUndo() {
@@ -532,6 +648,29 @@ private:
 
 		if (!backgroundPickerVisible) {
 			pickingBackground = false;
+		}
+	}
+
+	ofxFloatSlider layerOpacitySlider;
+	bool syncingLayerOpacity = false;
+
+	void onLayerOpacityChanged(float & value) {
+		if (!syncingLayerOpacity) {
+			paint.setLayerOpacity(paint.getSelectedLayerId(), value);
+		}
+	}
+
+	void syncLayerOpacitySlider() {
+		const int id = paint.getSelectedLayerId();
+		if (paint.findLayerIndex(id) < 0) {
+			return;
+		}
+
+		const float opacity = paint.getLayer(id).opacity;
+		if (static_cast<float>(layerOpacitySlider) != opacity) {
+			syncingLayerOpacity = true;
+			layerOpacitySlider = opacity;
+			syncingLayerOpacity = false;
 		}
 	}
 };

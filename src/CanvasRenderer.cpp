@@ -25,13 +25,17 @@ void CanvasRenderer::draw(
 	}
 }
 
-void CanvasRenderer::drawNormalLayer(const Layer&, ofFbo& source) {
-	drawNormalImage(source);
+void CanvasRenderer::drawNormalLayer(const Layer & layer, ofFbo & source) {
+	drawNormalImage(source, layer.opacity);
 }
 
-void CanvasRenderer::drawNormalImage(ofFbo& source) {
+void CanvasRenderer::drawNormalImage(ofFbo & source, float opacity) {
+	if (opacity <= 0.0f) {
+		return;
+	}
+
 	ofEnableAlphaBlending();
-	ofSetColor(255, 255, 255, 255);
+	ofSetColor(ofFloatColor(opacity, opacity, opacity, opacity));
 
 	glBlendEquation(GL_FUNC_ADD);
 	glBlendFuncSeparate(

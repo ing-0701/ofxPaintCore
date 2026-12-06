@@ -12,6 +12,7 @@ public:
 	const int id;
 	std::string name;
 	bool visible = true;
+	float opacity = 1.0f;
 	ofFbo canvas;
 
 	Layer(

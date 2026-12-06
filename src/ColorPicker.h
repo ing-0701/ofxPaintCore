@@ -6,6 +6,7 @@
 namespace paintcoreui {
 class ColorPicker {
 public:
+	void setup(float x, float y, glm::vec2 pickerSize, glm::vec2 hueSize);
 	void setup(float x, float y, float displaySize = 256.0f);
 	void drawPicker();
 	void drawHueSlider();
@@ -22,11 +23,7 @@ public:
     bool contains(float x, float y) const { return pickerRect.inside(x, y); }
 	// 色選択部分とHueスライダーを含む領域。
 	ofRectangle bounds() const {
-		return ofRectangle(
-			pickerRect.x,
-			pickerRect.y,
-			pickerRect.width,
-			pickerRect.height + 2.0f + hue.getHeight());
+		return pickerRect.getUnion(hue.getShape());
 	}
     void update();
 

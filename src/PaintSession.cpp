@@ -80,7 +80,26 @@ void PaintSession::drawCanvas(bool drawingFlag) {
 		engine,
 		previewLayerId,
 		[this, time](const paintcore::Layer & layer, ofFbo & source) {
-			getExtension(layer.id).draw(source, time);
+			if (layer.opacity <= 0.0f) {
+				return;
+			}
+
+			auto & extension = getExtension(layer.id);
+			if (layer.opacity >= 1.0f) {
+				extension.draw(source, time);
+				return;
+			}
+
+			if (!layerOpacityFbo.isAllocated()) {
+				layerOpacityFbo.allocate(paintSettings.makeFboSettings());
+			}
+
+			layerOpacityFbo.begin();
+			ofClear(0, 0, 0, 0);
+			extension.draw(source, time);
+			layerOpacityFbo.end();
+
+			paintcore::CanvasRenderer::drawNormalImage(layerOpacityFbo, layer.opacity);
 		});
 }
 
@@ -385,6 +404,15 @@ bool PaintSession::setLayerVisible(int id, bool visible) {
 	}
 
 	getLayer(id).visible = visible;
+	return true;
+}
+
+bool PaintSession::setLayerOpacity(int id, float opacity) {
+	if (isDrawing() || findLayerIndex(id) < 0 || !std::isfinite(opacity)) {
+		return false;
+	}
+
+	getLayer(id).opacity = ofClamp(opacity, 0.0f, 1.0f);
 	return true;
 }
 
