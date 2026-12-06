@@ -9,6 +9,7 @@ void StrokeSampler::beginStroke(
 	std::vector<glm::vec2> & points,
 	float spacingPx) {
 
+	// 距離が正でなければスタンプ間隔のループが進まないため、扱える値かここで確認する。
 	spacing = std::isfinite(spacingPx) && spacingPx > 0.0f
 		? spacingPx
 		: 3.0f;
@@ -32,6 +33,7 @@ void StrokeSampler::appendPathSample(
 		return;
 	}
 
+	// 小区間の進行方向を単位ベクトルにし、始点からの距離でスタンプ位置を計算できるようにする。
 	const glm::vec2 direction = delta / length;
 
 	// この小区間の始点から、次の円を置く位置までの距離
@@ -39,6 +41,7 @@ void StrokeSampler::appendPathSample(
 	// distanceSinceStampは指定間隔を超えるまでこれまでの距離が蓄積する
 	// 例えば指定間隔が3.0pxで、過去の三回のステップがそれぞれ0.7px, 0.8px, 0.8px だったならdistanceSinceStampは2.3
 
+	// イベントの間隔が広く、一つの小区間に複数のスタンプが入る場合も一定距離で追加する。
 	while (nextDistance <= length) {
 		points.push_back(
 			previousPathSample + direction * nextDistance);
@@ -98,6 +101,7 @@ void StrokeSampler::addStrokePoint(
 		return;
 	}
 
+	// 前回と今回の中点を今回の曲線の終点とする。前回の入力点が制御点になり、隣の曲線と滑らかにつながる。
 	const glm::vec2 midpoint = (previousInputPoint + position) * 0.5f;
 
 	appendQuadratic(
@@ -106,6 +110,7 @@ void StrokeSampler::addStrokePoint(
 		midpoint,
 		points);
 
+	// 今回の終点を次の曲線の始点にする。入力そのものの前回値は別の変数で保持する。
 	curveStartPoint = midpoint;
 	previousInputPoint = position;
 }

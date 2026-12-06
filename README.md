@@ -47,6 +47,7 @@ paintcore::PaintSession paint(settings);
 | ブラシ設定 | `setBrushSettings(settings)` |
 | 描画開始・継続・確定 | `pointerPressed(p)` / `pointerDragged(p)` / `pointerReleased()` |
 | レイヤー追加・選択・削除 | `addLayer()` / `selectLayer(id)` / `deleteLayer(id)` |
+| レイヤー表示切り替え | `setLayerVisible(id, visible)` |
 | 並べ替え | `moveLayer(id, index)`。indexは移動後の位置 |
 | 履歴 | `undo()` / `redo()` / `canUndo()` / `canRedo()` |
 | 選択中レイヤーを空にする | `deleteAll()` |
@@ -87,6 +88,10 @@ int id = paint.addLayer(std::make_unique<MyLayerExtension>());
 Brushパネルには選択中のモードのサイズ・不透明度スライダーだけを表示し、ペンと消しゴムの設定値は独立して保持します。非表示側のスライダーにはマウス入力を渡しません。レイヤー追加・削除ボタンはBrushパネルから独立し、レイヤー一覧の上に配置します。
 
 レイヤー一覧はスクロールとドラッグ並べ替えに対応します。Ctrl+ZでUndo、Ctrl+Shift+ZでRedoを実行します。並べ替え・背景色・ブラシ設定の変更は、標準では履歴に記録しません。
+
+各レイヤーの初期状態は表示です。行の右端のON／OFFボタンで表示を切り替えます。ボタン操作は選択レイヤーを変更せず、並べ替えも開始しません。非表示でも画像は保持しますが、キャンバス表示と `drawCanvas()` による合成からは除外します。合成画像から生成する3D形状へ反映するには、アプリ側で再生成してください。
+
+非表示レイヤーへのペン・消しゴム描画は開始しません。表示切り替えは描画中には行えず、切り替え自体はUndo／Redoへ記録しません。`setLayerVisible()` は描画中または存在しないIDを指定した場合に `false` を返します。レイヤーを削除してUndoした場合は、削除時の表示状態も復元されます。
 
 引数なしの `setup()` は標準配置で初期化します。アプリから配置を指定する場合は、4つの位置を設定した `PaintEditorLayout` を `setup(layout)` に渡します。次は800×600キャンバスで、右側のレイヤー一覧を8行表示し、その下にBackgroundを配置する例です。
 

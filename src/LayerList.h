@@ -5,13 +5,16 @@
 
 namespace paintcoreui {
 
+// ドラッグ終了時に、移動対象の固定IDと配列内の移動先を返す。初期値は無効な操作を表す。
 struct LayerMoveRequest {
 	int layerId = 0;
 	int destinationIndex = -1;
 };
 
+// レイヤー一覧の配置、スクロール位置、ドラッグ中の対象を管理する。実際の描画と移動は呼び出し側が行う。
 class LayerList {
 public:
+	// 全体の表示矩形と一行ごとの高さを決め、スクロールとドラッグの状態を初期化する。
 	void setup(
 		float x,
 		float y,
@@ -36,6 +39,7 @@ public:
 		return rect_;
 	}
 
+	// 見えている行の番号を、ウィンドウ上の行矩形に変換する。レイヤー配列における番号とは別。
 	ofRectangle rowRect(int visibleRow) const {
 		return ofRectangle(
 			rect_.x,
@@ -48,12 +52,14 @@ public:
 		return firstVisible_;
 	}
 
+	// 表示範囲が一覧の末尾を越えないよう、追加・削除・Undoなどの後に位置を補正する。
 	void clampScroll(int layerCount) {
 		const int maximum = std::max(0, layerCount - visibleRows_);
 
 		firstVisible_ = std::clamp(firstVisible_, 0, maximum);
 	}
 
+	// 縦スクロールの符号で表示先頭を1行ずつ動かす。
 	void scroll(float scrollY, int layerCount) {
 		if (scrollY > 0) {
 			--firstVisible_;
@@ -72,6 +78,7 @@ public:
 		draggedLayerId_ = 0;
 	}
 
+	// ドロップ先から表示行を求め、スクロール位置を足してレイヤー配列での移動先へ変換する。
 	LayerMoveRequest endDrag(
 		float x,
 		float y,
@@ -108,6 +115,7 @@ private:
 	ofRectangle rect_;
 	float rowHeight_ = 46.0f;
 	int visibleRows_ = 4;
+	// 現在の表示先頭の配列添字と、ドラッグ中の固定IDを保持する。ドラッグなしのIDは0。
 	int firstVisible_ = 0;
 	int draggedLayerId_ = 0;
 };

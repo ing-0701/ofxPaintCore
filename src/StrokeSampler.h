@@ -5,8 +5,10 @@
 
 namespace paintcore {
 
+// イベントで届く不規則な位置を曲線でつなぎ、一定の距離ごとのスタンプ位置を作る。
 class StrokeSampler {
 public:
+	// 前のストロークの距離を持ち越さず、押した位置を最初の点としてpointsに追加する。
 	void beginStroke(
 		const glm::vec2 & position,
 		std::vector<glm::vec2> & points,
