@@ -7,6 +7,7 @@
 
 namespace paintcore {
 
+// 設定と履歴の枠の数を決める。GPU画像の確保はsetupまで遅らせる。
 PaintSession::PaintSession(const paintcore::PaintSettings & settings)
 	: historyManager(settings.historyCapacity), paintSettings(settings) {
 	canvasWidth = paintSettings.width;
@@ -18,6 +19,7 @@ PaintSession::PaintSession(int mainWidth, int mainHeight)
 	: PaintSession(paintcore::PaintSettings { mainWidth, mainHeight }) {
 }
 
+// 最初のレイヤー、レイヤー拡張、履歴用のGPU画像を初期化して、初期選択を確定する。
 void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
     if (initialized) throw std::logic_error("PaintSession is already initialized.");
 	const int initialLayerId = engine.setup(paintSettings);
@@ -42,6 +44,7 @@ void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
     initialized = true;
 }
 
+// 描画先のレイヤーIDとストローク用設定を押下時に固定する。途中でUIの値が変わっても混ざらない。
 void PaintSession::beginStroke(const glm::vec2 & position) {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) return;
 	if (!initialized || isDrawing()) return;
@@ -58,12 +61,14 @@ void PaintSession::beginStroke(const glm::vec2 & position) {
 		activeBrush.spacingPx);
 }
 
+// 有効な入力を点列の補間処理へ渡す。プレビューは次回に必要になった時点で更新する。
 void PaintSession::addStrokePoint(const glm::vec2 & position) {
     if (!isDrawing() || !std::isfinite(position.x) || !std::isfinite(position.y)) return;
 	engine.addStrokePoint(position);
     previewDirty = true;
 }
 
+// 上書き合成の前に、必要な場合だけ現在のストロークのプレビューを描き直す。
 void PaintSession::drawCanvas(bool drawingFlag) {
 	if (isDrawing() && (!previewReady || previewDirty)) {
 		engine.drawStroke(activeBrush);
@@ -90,6 +95,7 @@ void PaintSession::drawCanvas(bool drawingFlag) {
 				return;
 			}
 
+			// レイヤー拡張の描画全体に1回だけ不透明度を適用するため、透明な中間画像に描く。必要になった初回に確保する。
 			if (!layerOpacityFbo.isAllocated()) {
 				layerOpacityFbo.allocate(paintSettings.makeFboSettings());
 			}
@@ -103,6 +109,7 @@ void PaintSession::drawCanvas(bool drawingFlag) {
 		});
 }
 
+// レイヤー画像を複製せず、一覧から取り出したオブジェクトと拡張を履歴に預ける。
 void PaintSession::storeLayerHistory(SessionHistoryEntry& entry, int layerIndex) {
 	entry.layerIndex = layerIndex;
 	entry.storedLayer = engine.takeLayerAt(layerIndex);
@@ -113,6 +120,7 @@ void PaintSession::storeLayerHistory(SessionHistoryEntry& entry, int layerIndex)
 	extensions.erase(id);
 }
 
+// 保存した位置に同じレイヤーを戻す。拡張には、復帰後に表示を更新できるよう変更を通知する。
 void PaintSession::restoreLayerFromHistory(SessionHistoryEntry& entry) {
 	const int id = entry.storedLayer->id;
 
@@ -122,6 +130,7 @@ void PaintSession::restoreLayerFromHistory(SessionHistoryEntry& entry) {
 	engine.insertLayerAt(entry.layerIndex, std::move(entry.storedLayer));
 }
 
+// 一時FBOを介して現在画像と履歴画像を交換する。同じ処理をUndoとRedoの両方に使用する。
 void PaintSession::swapCanvasHistory(SessionHistoryEntry& entry) {
 	paintcore::Layer & layer = getLayer(entry.layerId);
 	ofFbo & target = layer.canvas;
@@ -145,6 +154,7 @@ void PaintSession::takeHistoryLayer(SessionHistoryEntry& entry) {
 	storeLayerHistory(entry, layerIndex);
 }
 
+// 種類に応じて操作を取り消す。レイヤー構成を戻すときは、必要な選択やID発行状態も復元する。
 void SessionHistoryEntry::undo(PaintSession& tool) {
 	switch (type) {
 	case SessionHistoryType::Custom:
@@ -167,6 +177,7 @@ void SessionHistoryEntry::undo(PaintSession& tool) {
 	}
 }
 
+// Undoで預けた画像またはレイヤーを使い、操作後の状態に進め直す。
 void SessionHistoryEntry::redo(PaintSession & tool) {
 	switch (type) {
 	case SessionHistoryType::Custom:
@@ -189,6 +200,7 @@ void SessionHistoryEntry::redo(PaintSession & tool) {
 	}
 }
 
+// スロットの操作情報と、預かっていたレイヤーや拡張を解放する。imageの確保は次の操作にも使う。
 void SessionHistoryEntry::reset() {
     custom.reset();
 	storedLayer.reset();
@@ -203,6 +215,7 @@ void SessionHistoryEntry::reset() {
 	nextIdAfter = 0;
 }
 
+// ストロークが確定するまで履歴を操作しない。
 void PaintSession::undo() {
 	if (strokeLayerId != 0) {
 		return;
@@ -211,6 +224,7 @@ void PaintSession::undo() {
 	historyManager.undo(*this);
 }
 
+// Redoも同じ条件で、再実行できる位置があるかは履歴側が判定する。
 void PaintSession::redo() {
 	if (strokeLayerId != 0) {
 		return;
@@ -219,6 +233,7 @@ void PaintSession::redo() {
 	historyManager.redo(*this);
 }
 
+// 透明で塗りつぶす前の画像を履歴にコピーし、レイヤーの選択と順番を保ったまま画素だけ消す。
 void PaintSession::deleteAll() {
 	if (strokeLayerId != 0) {
 		return;
@@ -239,6 +254,7 @@ void PaintSession::deleteAll() {
 	getExtension(layer.id).markDirty();
 }
 
+// 透明なレイヤーを選択中の位置の上に追加し、新しいIDを返す。描画中は追加せず0を返す。
 int PaintSession::addLayer(std::unique_ptr<LayerExtension> filter, bool recordHistory) {
     if (strokeLayerId != 0) return 0;
     if (!filter) filter = std::make_unique<LayerExtension>();
@@ -302,6 +318,7 @@ LayerExtension& PaintSession::getExtension(int layerId) {
 	return *extensions.at(layerId);
 }
 
+// 最後の入力がまだプレビューに反映されていない場合はここで描画する。元画像を履歴に保存してから確定する。
 void PaintSession::commitStroke() {
     if (!isDrawing()) return;
     if (!previewReady || previewDirty) engine.drawStroke(activeBrush);
@@ -318,6 +335,7 @@ void PaintSession::commitStroke() {
 	strokeLayerId = 0;
 }
 
+// 固定IDで対象を指定し、一覧内の最終位置に移す。現在の実装では移動そのものは履歴に追加しない。
 void PaintSession::moveLayer(int id, int index) {
 	if (isDrawing()) {
 		return;
@@ -336,6 +354,7 @@ void PaintSession::moveLayer(int id, int index) {
 	engine.moveLayer(id, index);
 }
 
+// 一覧から削除し、隣のレイヤーへ選択を移す。画像と拡張はUndoに備えて履歴へ預ける。
 void PaintSession::deleteLayer(int layerId) {
 	const auto & layers = engine.getLayers();
 
@@ -407,6 +426,7 @@ bool PaintSession::setLayerVisible(int id, bool visible) {
 	return true;
 }
 
+// 選択と独立にIDで指定して表示倍率を設定する。有限の入力だけ受け付け、0〜1に制限する。
 bool PaintSession::setLayerOpacity(int id, float opacity) {
 	if (isDrawing() || findLayerIndex(id) < 0 || !std::isfinite(opacity)) {
 		return false;
@@ -424,6 +444,7 @@ bool PaintSession::pointerPressed(const glm::vec2& p) {
 }
 void PaintSession::pointerDragged(const glm::vec2& p) { addStrokePoint(p); }
 void PaintSession::pointerReleased() { commitStroke(); }
+// 背景色を先に描き、その上へ確定画像と必要なプレビューを合成する。
 void PaintSession::draw() {
     ofPushStyle();
     ofFill();
@@ -435,6 +456,7 @@ void PaintSession::draw() {
     drawCanvas(isDrawing());
     ofPopStyle();
 }
+// アプリ独自の処理が成功した後、その取り消しと再実行を担当する操作を履歴に登録する。
 bool PaintSession::recordAction(std::unique_ptr<HistoryAction<PaintSession>> action) {
     if (!action || isDrawing()) return false;
     auto& entry = prepareHistory();

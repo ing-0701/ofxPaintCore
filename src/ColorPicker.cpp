@@ -3,6 +3,7 @@
 
 namespace paintcoreui {
 
+// 以前からの指定方法を、正方形の色領域と高さ30pxのHueへ変換する。
 void ColorPicker::setup(float x, float y, float displaySize) {
 	setup(x, y, { displaySize, displaySize }, { displaySize, 30.0f });
 }
@@ -28,6 +29,7 @@ void ColorPicker::setup(
 	updateTexture();
 }
 
+// 内部画像では横方向が彩度、縦方向が明度。下へ進むほど明度が下がるよう上下の向きを反転する。
 ofColor ColorPicker::colorAt(int x, int y) {
 	ofColor color;
 	color.setHsb(
@@ -37,6 +39,7 @@ ofColor ColorPicker::colorAt(int x, int y) {
 	return color;
 }
 
+// 色相が変わったときだけ色の表を作り直し、GPUへ転送する。選択位置の変更だけでは表自体は変化しない。
 void ColorPicker::updateTexture() {
 	const float currentHue = hue;
 
@@ -54,6 +57,7 @@ void ColorPicker::updateTexture() {
 	lastHue = currentHue;
 }
 
+// 固定解像度の色画像を、指定された画面上の矩形へ拡大縮小して描く。
 void ColorPicker::drawPicker() {
 	updateTexture();
 
@@ -135,12 +139,14 @@ void ColorPicker::setEnabled(bool enabled) {
 	}
 }
 
+// 選択色を外部から設定するときは、Hueと選択マーカーもRGBから求め直す。
 void ColorPicker::setColor(const ofColor& color) {
     pickedColor = color;
     hue = color.getHue() / 255.0f;
     selection = {color.getSaturation(), 255.0f - color.getBrightness()};
     updateTexture();
 }
+// 同じ彩度・明度の位置に留まったまま、Hueの変更だけで選択色を更新する。
 void ColorPicker::update() {
     if (static_cast<float>(hue) != lastHue) {
         updateTexture();

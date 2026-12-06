@@ -4,12 +4,14 @@
 
 namespace paintcore {
 
+// ブラシ設定を描画単位へ変換する共通の計算。円と画像ブラシで同じ幅の基準を使う。
 float brushRadius(float strokeSize) {
 	return strokeSize * 25.0f;
 }
 
 namespace {
 
+// 外部から画像やコールバックが指定されていない場合の描画。
 void drawCircleStamp(const glm::vec2& center, float radius) {
 	ofDrawCircle(center.x, center.y, radius);
 }
@@ -21,6 +23,7 @@ Brush::Brush()
 	: stamp(drawCircleStamp) {
 }
 
+// 簡易ブラシへ切り替えるため、先に詳細ブラシの登録を解除する。
 void Brush::setStamp(Stamp newStamp) {
     detailedStamp = {};
 	if (newStamp) {
@@ -30,6 +33,7 @@ void Brush::setStamp(Stamp newStamp) {
 	}
 }
 
+// 実際の描画はdrawから行う。ここでは関数の所有権を移すだけ。
 void Brush::setDetailedStamp(DetailedStamp value) { detailedStamp = std::move(value); }
 
 void Brush::setImageStamp(std::shared_ptr<ofImage> image) {
@@ -49,10 +53,12 @@ void Brush::setImageStamp(std::shared_ptr<ofImage> image) {
 				return;
 			}
 
+			// 直径を横幅として、素材の縦横比から高さを出す。長方形の素材も引き伸ばさずに使える。
 			const float width = info.radius * 2.0f;
 			const float height = width * image->getHeight() / image->getWidth();
 
 			ofPushMatrix();
+			// スタンプ中心をローカル原点にして回転する。矩形自体は原点を中心に配置する。
 			ofTranslate(info.position.x, info.position.y);
 			ofRotateDeg(info.angleDegrees);
 
@@ -71,12 +77,14 @@ void Brush::draw(
 	const std::vector<glm::vec2>& points,
 	std::size_t firstPoint,
 	const BrushSettings& settings, std::uint64_t strokeId, std::uint64_t indexOffset) const {
+	// ペンは通常の上書き合成。入力の色にアルファを掛けて格納し、既存の色とアルファを残りの割合だけ保持する。
 	if (settings.isPen) {
 		ofSetColor(settings.color);
 		glBlendFuncSeparate(
 			GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
 			GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	} else {
+		// 消しゴムは新しい色を加えず、既存画素のRGBとアルファを同じ比率で減らす。
 		ofSetColor(255, 255, 255, settings.eraserAlpha);
 		glBlendFuncSeparate(
 			GL_ZERO, GL_ONE_MINUS_SRC_ALPHA,
@@ -93,6 +101,7 @@ void Brush::draw(
             hash ^= hash >> 30; hash *= 0xbf58476d1ce4e5b9ULL;
             hash ^= hash >> 27; hash *= 0x94d049bb133111ebULL;
             hash ^= hash >> 31;
+            // ハッシュの下位24ビットを0〜1へ変換し、次の行で基準角の前後に等幅で割り当てる。
             const float random = static_cast<float>(hash & 0xffffff) / 16777215.0f;
             const float angle = settings.angleDegrees + (random * 2.0f - 1.0f) * settings.randomAngleDegrees;
             detailedStamp({strokeId, indexOffset + i, points[i], radius, angle});

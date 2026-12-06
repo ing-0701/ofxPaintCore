@@ -2,6 +2,7 @@
 
 namespace paintcore {
 
+// 履歴が操作する対象をContextで指定する。UndoとRedoの具体的な動作は派生クラスに置く。
 template <class Context>
 class HistoryAction {
 public:
