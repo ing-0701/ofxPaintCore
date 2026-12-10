@@ -50,12 +50,16 @@ private:
 	std::size_t strokeChunkSize = 10;
 
 	// 入力を等間隔の位置へ変換する。pointsは途中保存以降の位置と、接続に必要な最後の点を保持する。
+	// ↑このコメントは誤りです
+	// pointsは未保存のスタンプ位置と、途中保存直後に残す描画済みの1点を保持する。曲線の補間状態はStrokeSamplerが管理する。
 	StrokeSampler strokeSampler;
 	std::vector<glm::vec2> points;
 
 	// pointsのうち、描画を始める位置
 	// 0：先頭から描く
 	// 1：先頭は接続用の点なので、描かずに飛ばす
+	// ↑このコメントは誤りです
+	// 1：先頭は前回の途中保存で描画済みなので、再描画せずに飛ばす。
 	std::size_t strokePointStartIndex = 0;
     // ストロークと各スタンプを識別する値。途中保存で点列を短くしても通し番号が変わらないようにする。
     std::uint64_t strokeId = 0;

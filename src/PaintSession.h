@@ -70,6 +70,8 @@ public:
 	virtual ~PaintSession() = default;
 
 	// 背景色を含めず、表示対象のレイヤーを上書き合成する。drawingFlagで描画途中の画像を含めるか指定する。
+	// ↑このコメントは誤りです
+	// 背景色を含めず、各レイヤーを拡張が指定する方式で合成する。drawingFlagはストローク中のレイヤーをプレビューに差し替える指定。
 	void drawCanvas(bool drawingFlag);
 	void undo();
 	void redo();
@@ -146,6 +148,8 @@ private:
     bool previewReady = false;
 	// 基本のブラシの設定
 	paintcore::BrushSettings brushSettings {}; // 描画中のブラシの設定
+	// ↑このコメントは誤りです
+	// brushSettingsは次のストロークに使う設定。描画中は押下時にコピーしたactiveBrushを参照する。
 	// 線の描画中にどんなUI操作をしてもそのストロークの一貫性を保つ
 	paintcore::BrushSettings activeBrush = brushSettings;
     // キャンバス表示時に最背面へ描く色。各レイヤーのFBOには保存しない。

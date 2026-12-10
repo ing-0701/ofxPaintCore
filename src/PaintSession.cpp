@@ -85,6 +85,7 @@ void PaintSession::drawCanvas(bool drawingFlag) {
 		engine,
 		previewLayerId,
 		[this, time](const paintcore::Layer & layer, ofFbo & source) {
+			// 0なら合成を省き、1なら中間FBOを経由せずに描く。
 			if (layer.opacity <= 0.0f) {
 				return;
 			}
@@ -422,6 +423,7 @@ bool PaintSession::setLayerVisible(int id, bool visible) {
 		return false;
 	}
 
+	// 表示状態はレイヤーに保持する。この操作自体は履歴に登録しない。
 	getLayer(id).visible = visible;
 	return true;
 }
@@ -432,6 +434,7 @@ bool PaintSession::setLayerOpacity(int id, float opacity) {
 		return false;
 	}
 
+	// 画素のアルファはそのまま保持し、表示合成時にこの値を使う。
 	getLayer(id).opacity = ofClamp(opacity, 0.0f, 1.0f);
 	return true;
 }
@@ -443,6 +446,7 @@ bool PaintSession::pointerPressed(const glm::vec2& p) {
     return isDrawing();
 }
 void PaintSession::pointerDragged(const glm::vec2& p) { addStrokePoint(p); }
+// リリース位置を点列へ追加せず、最後のドラッグまでに作った線を確定する。
 void PaintSession::pointerReleased() { commitStroke(); }
 // 背景色を先に描き、その上へ確定画像と必要なプレビューを合成する。
 void PaintSession::draw() {

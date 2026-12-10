@@ -3,10 +3,11 @@
 // Optional native UI. PaintSession has no dependency on this class or React.
 #include "BrushControls.h"
 #include "ColorPicker.h"
+#include "LayerList.h"
 #include "PaintSession.h"
 #include "ofxGui.h"
-#include "LayerList.h"
 #include <algorithm>
+#include <memory>
 #include <vector>
 
 namespace paintcoreui {
@@ -29,8 +30,8 @@ struct PaintEditorLayout {
 	glm::vec2 brushPickerSize { 256.0f, 256.0f };
 	glm::vec2 brushHueSize { 256.0f, 30.0f };
 
-	// ヘッダーの幅がパネルの横幅になる。パネルの高さは表示中の行の高さの合計から決まる。
-	glm::vec2 brushHeaderSize { 256.0f, 18.0f };
+	// パネル全体の幅。各ボタンやスライダーの幅はこの値を上限にする。
+	float brushPanelWidth = 256.0f;
 	glm::vec2 penToggleSize { 256.0f, 18.0f };
 	glm::vec2 penSizeSliderSize { 256.0f, 30.0f };
 	glm::vec2 penAlphaSliderSize { 256.0f, 30.0f };
@@ -54,6 +55,13 @@ struct PaintEditorLayout {
 	// スライダーを使うアプリだけ有効にする。
 	bool showLayerOpacity = false;
 	glm::vec2 layerOpacitySliderSize { 256.0f, 24.0f };
+
+	bool showLayerPanel = true;
+
+	float minimumBrushSize = 0.1f;
+	float maximumBrushSize = 8.0f;
+	float minimumBrushAlpha = 0.0f;
+	float maximumBrushAlpha = 1.0f;
 
 	// レイヤーのボタンや不透明度スライダーを積み上げた後の一覧の開始位置。余白は各段の後ろに4px。
 	float layerListTop() const {
@@ -84,14 +92,14 @@ public:
 		ofxPanel::add(&control);
 	}
 
-	// 折りたたみ中でも表示されるヘッダーの寸法を設定し、子要素の配置も更新する。
-	void setHeaderSize(glm::vec2 size) {
-		b.width = std::max(1.0f, size.x);
-		headerHeight = std::max(1.0f, size.y);
+	void setPanelWidth(float width) {
+		b.width = std::max(1.0f, width);
 		sizeChangedCB();
 	}
 
 	// パネルをドラッグした場合も、子要素を新しい位置に合わせて並べ直す。
+	// ↑このコメントは誤りです
+	// Brushパネルのヘッダーは無効なのでドラッグ移動はできない。座標をコードから変更したときに子要素を並べ直す。
 	void setPosition(float x, float y) override {
 		b.setPosition(x, y);
 		sizeChangedCB();
@@ -102,24 +110,19 @@ public:
 	}
 
 	void sizeChangedCB() override {
-		// 子要素のsetShapeは親のサイズ変更を通知する場合がある。配置中の呼び戻しで再帰しないよう抑える。
 		if (placingControls) {
 			return;
 		}
 		placingControls = true;
 
-		headerRect.set(b.x, b.y, b.width, headerHeight);
-		float y = headerRect.getBottom();
-
-		// 折りたたみ中はヘッダーだけを高さに含める。開いている場合は各部品の高さと間隔を順に足す。
-		if (!isMinimized()) {
-			for (std::size_t i = 0; i < collection.size(); ++i) {
-				const auto size = controlSizes[i];
-				const float width = std::clamp(size.x, 1.0f, b.width);
-				const float height = std::max(1.0f, size.y);
-				collection[i]->setShape(b.x, y, width, height);
-				y += height + elementSpacing;
-			}
+		// ヘッダーの高さを足さず、パネル上端から部品を並べる。
+		float y = b.y;
+		for (std::size_t i = 0; i < collection.size(); ++i) {
+			const auto size = controlSizes[i];
+			const float width = std::clamp(size.x, 1.0f, b.width);
+			const float height = std::max(1.0f, size.y);
+			collection[i]->setShape(b.x, y, width, height);
+			y += height + elementSpacing;
 		}
 
 		b.height = y - b.y;
@@ -130,16 +133,28 @@ public:
 private:
 	// ofxGuiが内部で幅をそろえても、指定されたサイズを再適用できるよう保存する。
 	std::vector<glm::vec2> controlSizes;
-	float headerHeight = 18.0f;
 	bool placingControls = false;
 };
 
 // PaintSessionの処理を標準UIに接続し、入力を色選択、レイヤー操作、キャンバス描画に振り分ける。
 class PaintEditor {
+private:
+	std::unique_ptr<paintcore::PaintSession> ownedPaint;
+
 public:
-	paintcore::PaintSession paint;
+	paintcore::PaintSession & paint;
+
 	explicit PaintEditor(const paintcore::PaintSettings & settings = {})
-		: paint(settings) { }
+		: ownedPaint(std::make_unique<paintcore::PaintSession>(settings))
+		, paint(*ownedPaint) {
+	}
+
+	// 呼び出し側で初期化済みのセッションを使用する。
+	// セッションは、このエディターより長く生存させる。
+	explicit PaintEditor(paintcore::PaintSession & session)
+		: paint(session) {
+	}
+
 	PaintEditor(const PaintEditor &) = delete;
 	PaintEditor & operator=(const PaintEditor &) = delete;
 
@@ -181,7 +196,9 @@ public:
 		layout = initialLayout;
 		visibleRows = std::max(1, layout.visibleLayerRows);
 		backgroundControlWidth = std::max(1.0f, layout.backgroundWidth);
-		paint.setup();
+		if (ownedPaint) {
+			paint.setup();
+		}
 
 		const auto & initialBrush = paint.getBrushSettings();
 
@@ -221,18 +238,19 @@ public:
 			"Brush", "",
 			layout.brushPanelPosition.x,
 			layout.brushPanelPosition.y);
+		panel.disableHeader();
 
 		pen.setup("Pen (off = eraser)", initialBrush.isPen);
 
 		brushControls.setup(
 			layout.brushPanelPosition.x,
 			layout.brushPanelPosition.y,
-			layout.brushHeaderSize.x,
+			layout.brushPanelWidth,
 			initialBrush,
-			0.1f,
-			8.0f,
-			0.0f,
-			1.0f);
+			layout.minimumBrushSize,
+			layout.maximumBrushSize,
+			layout.minimumBrushAlpha,
+			layout.maximumBrushAlpha);
 
 		undo.setup("Undo");
 		redo.setup("Redo");
@@ -240,33 +258,37 @@ public:
 
 		rebuildBrushPanel();
 
-		// レイヤー操作ボタンはBrushパネルへ追加しない。
-		const float layerX = layout.layerAreaPosition.x;
-		const float layerY = layout.layerAreaPosition.y;
+		if (layout.showLayerPanel) {
+			// レイヤー操作ボタンはBrushパネルへ追加しない。
+			const float layerX = layout.layerAreaPosition.x;
+			const float layerY = layout.layerAreaPosition.y;
 
-		add.setup("Add layer");
-		add.setSize(layout.addLayerButtonSize.x, layout.addLayerButtonSize.y);
-		add.setPosition(layerX, layerY);
+			add.setup("Add layer");
+			add.setSize(layout.addLayerButtonSize.x, layout.addLayerButtonSize.y);
+			add.setPosition(layerX, layerY);
 
-		remove.setup("Delete selected layer");
-		remove.setSize(layout.deleteLayerButtonSize.x, layout.deleteLayerButtonSize.y);
-		remove.setPosition(layerX, add.getShape().getBottom() + 4.0f);
+			remove.setup("Delete selected layer");
+			remove.setSize(layout.deleteLayerButtonSize.x, layout.deleteLayerButtonSize.y);
+			remove.setPosition(layerX, add.getShape().getBottom() + 4.0f);
 
-		if (layout.showLayerOpacity) {
-			layerOpacitySlider.setup("Layer opacity", 1.0f, 0.0f, 1.0f,
-				layout.layerOpacitySliderSize.x, layout.layerOpacitySliderSize.y);
-			layerOpacitySlider.setPosition(layerX, remove.getShape().getBottom() + 4.0f);
-			layerOpacitySlider.addListener(this, &PaintEditor::onLayerOpacityChanged);
+			if (layout.showLayerOpacity) {
+				layerOpacitySlider.setup("Layer opacity", 1.0f, 0.0f, 1.0f,
+					layout.layerOpacitySliderSize.x, layout.layerOpacitySliderSize.y);
+				layerOpacitySlider.setPosition(layerX, remove.getShape().getBottom() + 4.0f);
+				layerOpacitySlider.addListener(this, &PaintEditor::onLayerOpacityChanged);
+			}
+
+			layerList.setup(layerX, layout.layerListTop(), layout.layerRowSize.x, layout.layerRowSize.y, visibleRows);
 		}
-
-		layerList.setup(layerX, layout.layerListTop(), layout.layerRowSize.x, layout.layerRowSize.y, visibleRows);
 
 		// イベント登録
 		clear.addListener(this, &PaintEditor::onClear);
 		undo.addListener(this, &PaintEditor::onUndo);
 		redo.addListener(this, &PaintEditor::onRedo);
-		add.addListener(this, &PaintEditor::onAdd);
-		remove.addListener(this, &PaintEditor::onRemove);
+		if (layout.showLayerPanel) {
+			add.addListener(this, &PaintEditor::onAdd);
+			remove.addListener(this, &PaintEditor::onRemove);
+		}
 		backgroundButton.addListener(
 			this, &PaintEditor::toggleBackgroundPicker);
 
@@ -275,28 +297,37 @@ public:
 	// 登録したコールバックを明示的に解除して、破棄後にこのエディターが呼ばれないようにする。
 	~PaintEditor() {
 		if (!ready) return;
-		if (layout.showLayerOpacity) {
+		if (layout.showLayerPanel && layout.showLayerOpacity) {
 			layerOpacitySlider.removeListener(this, &PaintEditor::onLayerOpacityChanged);
 		}
 		clear.removeListener(this, &PaintEditor::onClear);
-		add.removeListener(this, &PaintEditor::onAdd);
-		remove.removeListener(this, &PaintEditor::onRemove);
+		if (layout.showLayerPanel) {
+			add.removeListener(this, &PaintEditor::onAdd);
+			remove.removeListener(this, &PaintEditor::onRemove);
+		}
 		backgroundButton.removeListener(this, &PaintEditor::toggleBackgroundPicker);
 		undo.removeListener(this, &PaintEditor::onUndo);
 		redo.removeListener(this, &PaintEditor::onRedo);
 	}
 	// ブラシモードと色を更新してキャンバスを描き、その後にウィジェットとレイヤー一覧を重ねる。
 	void draw() {
+		updateUi();
+		paint.draw();
+		drawUi();
+	}
+
+	void updateUi() {
 		if (panelShowsPen != static_cast<bool>(pen)) {
 			rebuildBrushPanel();
 		}
+
+		// 色相が変わったときは、選択中の彩度と明度を使ってブラシ色を更新する。
 		picker.update();
 		backgroundPicker.update();
-
 		paint.setBackground(backgroundPicker.getColor());
+	}
 
-		paint.draw();
-
+	void drawUi() {
 		ofPushStyle();
 		ofEnableAlphaBlending();
 
@@ -319,15 +350,19 @@ public:
 		}
 
 		panel.draw();
-		add.draw();
-		remove.draw();
+		if (layout.showLayerPanel) {
+			add.draw();
+			remove.draw();
 
-		if (layout.showLayerOpacity) {
-			syncLayerOpacitySlider();
-			layerOpacitySlider.draw();
+			if (layout.showLayerOpacity) {
+				syncLayerOpacitySlider();
+				layerOpacitySlider.draw();
+			}
 		}
 
 		ofPopStyle();
+
+		if (!layout.showLayerPanel) return;
 
 		const auto & layers = paint.engine.getLayers();
 		const int layerCount = static_cast<int>(layers.size());
@@ -396,46 +431,50 @@ public:
 			backgroundPicker.select(x, y);
 			return;
 		}
-		const auto & layers = paint.engine.getLayers();
-		const int layerCount = static_cast<int>(layers.size());
 
-		layerList.clampScroll(layerCount);
-		layerList.cancelDrag();
-		draggingLayer = false;
+		if (layout.showLayerPanel) {
+			const auto & layers = paint.engine.getLayers();
+			const int layerCount = static_cast<int>(layers.size());
 
-		if (layerList.bounds().inside(x, y)) {
-			for (int i = 0; i < visibleRows; ++i) {
-				const int index = layerList.firstVisibleIndex() + i;
-				if (index >= layerCount) {
+			layerList.clampScroll(layerCount);
+			layerList.cancelDrag();
+			draggingLayer = false;
+
+			if (layerList.bounds().inside(x, y)) {
+				for (int i = 0; i < visibleRows; ++i) {
+					const int index = layerList.firstVisibleIndex() + i;
+					if (index >= layerCount) {
+						break;
+					}
+
+					if (!layerList.rowRect(i).inside(x, y)) {
+						continue;
+					}
+
+					const auto & layer = *layers[index];
+					const int layerId = layer.id;
+
+					// ボタンでは表示だけを切り替える。
+					// 選択変更やドラッグ開始は行わない。
+					if (visibilityButtonRect(i).inside(x, y)) {
+						paint.setLayerVisible(layerId, !layer.visible);
+						return;
+					}
+
+					// 行のそれ以外の部分は、従来どおり選択・並べ替えに使う。
+					if (paint.selectLayer(layerId)) {
+						layerList.beginDrag(layerId);
+						draggingLayer = true;
+					}
+
 					break;
 				}
 
-				if (!layerList.rowRect(i).inside(x, y)) {
-					continue;
-				}
-
-				const auto & layer = *layers[index];
-				const int layerId = layer.id;
-
-				// ボタンでは表示だけを切り替える。
-				// 選択変更やドラッグ開始は行わない。
-				if (visibilityButtonRect(i).inside(x, y)) {
-					paint.setLayerVisible(layerId, !layer.visible);
-					return;
-				}
-
-				// 行のそれ以外の部分は、従来どおり選択・並べ替えに使う。
-				if (paint.selectLayer(layerId)) {
-					layerList.beginDrag(layerId);
-					draggingLayer = true;
-				}
-
-				break;
+				// 一覧内の空白を押した場合も、描画処理には渡さない。
+				return;
 			}
-
-			// 一覧内の空白を押した場合も、描画処理には渡さない。
-			return;
 		}
+
 		if (containsUi(
 				static_cast<float>(x),
 				static_cast<float>(y))) {
@@ -502,7 +541,7 @@ public:
 	}
 	// カーソルが一覧の範囲にあるときだけレイヤーをスクロールする。
 	void mouseScrolled(float amount) {
-		if (paint.isDrawing() || draggingLayer) {
+		if (!layout.showLayerPanel || paint.isDrawing() || draggingLayer) {
 			return;
 		}
 
@@ -581,7 +620,7 @@ private:
 		panel.addSized(undo, layout.undoButtonSize);
 		panel.addSized(redo, layout.redoButtonSize);
 		panel.addSized(clear, layout.clearButtonSize);
-		panel.setHeaderSize(layout.brushHeaderSize);
+		panel.setPanelWidth(layout.brushPanelWidth);
 	}
 
 	ofxToggle pen;
@@ -605,25 +644,22 @@ private:
 
 	// キャンバスへの入力を遮る矩形をまとめて判定する。表示中の背景ピッカーや任意のスライダーも対象。
 	bool containsUi(float x, float y) const {
-		if (picker.bounds().inside(x, y)) {
+		if (picker.bounds().inside(x, y)
+			|| panel.getShape().inside(x, y)
+			|| backgroundButton.getShape().inside(x, y)) {
 			return true;
 		}
 
-		if (panel.getShape().inside(x, y)
-			|| backgroundButton.getShape().inside(x, y)
-			|| add.getShape().inside(x, y)
-			|| remove.getShape().inside(x, y)
-			|| layerList.bounds().inside(x, y)
-			|| (layout.showLayerOpacity && layerOpacitySlider.getShape().inside(x, y))) {
+		if (layout.showLayerPanel
+			&& (add.getShape().inside(x, y)
+				|| remove.getShape().inside(x, y)
+				|| layerList.bounds().inside(x, y)
+				|| (layout.showLayerOpacity
+					&& layerOpacitySlider.getShape().inside(x, y)))) {
 			return true;
 		}
 
-		if (backgroundPickerVisible
-			&& backgroundPicker.bounds().inside(x, y)) {
-			return true;
-		}
-
-		return false;
+		return backgroundPickerVisible && backgroundPicker.bounds().inside(x, y);
 	}
 
 	void onUndo() {
@@ -633,8 +669,10 @@ private:
 
 		paint.undo();
 
-		layerList.clampScroll(
-			static_cast<int>(paint.engine.getLayers().size()));
+		if (layout.showLayerPanel) {
+			layerList.clampScroll(
+				static_cast<int>(paint.engine.getLayers().size()));
+		}
 	}
 
 	void onRedo() {
@@ -644,8 +682,10 @@ private:
 
 		paint.redo();
 
-		layerList.clampScroll(
-			static_cast<int>(paint.engine.getLayers().size()));
+		if (layout.showLayerPanel) {
+			layerList.clampScroll(
+				static_cast<int>(paint.engine.getLayers().size()));
+		}
 	}
 	void onClear() { paint.deleteAll(); }
 	// 新しいレイヤーを追加し、枚数が変わった後の一覧スクロール位置を補正する。

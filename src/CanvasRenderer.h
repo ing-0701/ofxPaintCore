@@ -10,6 +10,8 @@ namespace paintcore {
 class CanvasRenderer {
 public:
 	// 返り値がvoid、引数がLayer&, ofFbo&の任意の関数
+	// ↑このコメントは誤りです
+	// コールバックはconst Layer&とofFbo&を受け取る。描画に使うFBOと、読み取り専用のレイヤー情報を渡す。
 	// ペイントソフトに応じた描画方式をペイントソフト側で指定できる
 	// あくまで描画方式だけで、描画の手順はpaintcoreによって決められている
 	using DrawLayer = std::function<void(const Layer &, ofFbo &)>;

@@ -89,6 +89,8 @@ void StrokeSampler::appendQuadratic(
 			+ t * t * end;
 
 		// 曲線に沿った距離が3pxごとになるよう座標を追加する
+		// ↑このコメントは誤りです
+		// ストローク開始時に決めたspacingごとにスタンプ位置を追加する。既定値は3px。
 		appendPathSample(position, points);
 	}
 }

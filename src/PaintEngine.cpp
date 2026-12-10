@@ -100,6 +100,8 @@ void PaintEngine::drawStroke(const BrushSettings& settings) {
 }
 
 // キャンバスに重ねて表示する、未確定の最新画像を返す。
+// ↑このコメントは誤りです
+// プレビューには確定済みの画像も含まれる。合成時は対象レイヤーの確定画像をこのFBOに差し替える。
 ofFbo& PaintEngine::getStrokePreview() {
 	return preFbo2D;
 }
@@ -118,6 +120,8 @@ bool PaintEngine::needsCheckpoints() const {
 // 前半を画像に移したため、点列は最後の点だけ残す。通し番号は次回のスタンプに引き継ぐ。
 void PaintEngine::checkpointSaved() {
 	// 次の点との補間に使うため、最後の座標だけ残す
+	// ↑このコメントは誤りです
+	// 曲線の続きに必要な座標と距離はStrokeSamplerが保持する。ここでは描画済みの末尾を点列の先頭に残し、通し番号の起点として扱う。
 	const glm::vec2 lastPoint = points.back();
     stampIndexOffset += points.size() - 1;
 	points.clear();
