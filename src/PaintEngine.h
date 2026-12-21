@@ -11,16 +11,16 @@
 
 namespace paintcore {
 
-	// アルファ・色付きのGPU画像を、別のFBOへ合成せずにコピーする共通関数。
+	// sourceの内容をdestinationにコピー
 	void copyFbo(ofFbo & source, ofFbo & destination);
 
 // レイヤー画像の所有とストローク描画の低レベル処理を担当する。選択や履歴のルールはPaintSessionが持つ。
 class PaintEngine {
 public:
-	// 補間点ごとに描くスタンプ。アプリはここに独自の素材を登録できる。
+	// 補間点ごとに描くブラシスタンプ
 	Brush brush;
 
-	// プレビュー用と途中保存用のFBOを、キャンバスと同じ設定で用意する。
+	// プレビュー用と途中保存用のFBOを、キャンバスと同じ設定で用意
 	void allocateStrokeBuffers(const ofFbo::Settings & settings);
 
 	// 入力を受け始めるときに、対象レイヤーの現在の画像を途中保存用の土台にする。
@@ -46,8 +46,10 @@ public:
 	int setup(const PaintSettings & settings = PaintSettings {});
 
 private:
+	void clearStroke();
+
 	// この数の未保存点がたまったら途中保存する
-	std::size_t strokeChunkSize = 10;
+	std::size_t strokeChunkSize;
 
 	// 入力を等間隔の位置へ変換する。pointsは途中保存以降の位置と、接続に必要な最後の点を保持する。
 	// ↑このコメントは誤りです
@@ -61,16 +63,18 @@ private:
 	// ↑このコメントは誤りです
 	// 1：先頭は前回の途中保存で描画済みなので、再描画せずに飛ばす。
 	std::size_t strokePointStartIndex = 0;
-    // ストロークと各スタンプを識別する値。途中保存で点列を短くしても通し番号が変わらないようにする。
+
+    // ストロークの識別ID
+	// ブラシが回転しても毎描画で同じ回転になるように
     std::uint64_t strokeId = 0;
-    std::uint64_t stampIndexOffset = 0;
+	// 途中保存したときにIDが更新されてしまわないようにするためのオフセット
+	std::uint64_t stampIndexOffset = 0;
 
 	// 最新の部分が描かれる方
 	ofFbo preFbo2D;
 	// 描画前のキャンバス全体と、描画中の線の古い部分を保持
 	ofFbo strokeCheckpointFbo;
 
-	void clearStroke();
 	void drawPendingPoints(const BrushSettings & settings) const;
 	bool needsCheckpoints() const;
 	void checkpointSaved();

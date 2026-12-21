@@ -4,14 +4,17 @@
 #include <utility>
 
 namespace paintcore {
-// 最初の透明レイヤーと必要な作業用FBOを確保し、初期選択用にそのレイヤーのIDを返す。
+
+// レイヤー1と作業用FBOを確保し、初期選択用にレイヤー1のIDを返す。
 int PaintEngine::setup(const PaintSettings & settings) {
+
 	if (initialized || !layers.empty()) {
 		throw std::logic_error(
 			"PaintEngine::setup must be called once before adding layers."
 		);
 	}
 
+	// PaintSettingsに保持されたfboの初期化情報を取得
 	const ofFbo::Settings fboSettings = settings.makeFboSettings();
 
 	auto initialLayer = std::make_unique<Layer>(
@@ -28,12 +31,13 @@ int PaintEngine::setup(const PaintSettings & settings) {
 	return layers.front()->id;
 }
 
+// プレビュー用と途中保存用のFBOを、キャンバスと同じ設定で用意
 void PaintEngine::allocateStrokeBuffers(const ofFbo::Settings & settings) {
 	preFbo2D.allocate(settings);
 	strokeCheckpointFbo.allocate(settings);
 }
 
-// 新しい描画と合成すると透明部分の値が変わるため、履歴や途中保存では合成を止めてコピーする。
+// sourceの内容をdestinationにコピー
 void copyFbo(ofFbo& source, ofFbo& destination) {
 	ofPushStyle();
 
@@ -47,13 +51,14 @@ void copyFbo(ofFbo& source, ofFbo& destination) {
 	ofPopStyle();
 }
 
-// スタンプ点と描画開始位置をリセットする。確定済みのレイヤー画像はこの関数では変更しない。
+// スタンプ点と描画開始位置をリセット
+// 確定済みのレイヤー画像は変更しない
 void PaintEngine::clearStroke() {
 	points.clear();
 	strokePointStartIndex = 0;
 }
 
-// 新しいストロークのIDを発行し、操作開始時点の画像を土台として保存する。
+// ストロークIDを更新し、描画開始時点の画像を土台として保存
 void PaintEngine::beginStroke(const glm::vec2 & position, ofFbo& canvas, float spacingPx) {
 	clearStroke();
     ++strokeId;

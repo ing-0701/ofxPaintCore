@@ -58,9 +58,6 @@ struct SessionHistoryEntry : public paintcore::HistoryAction<PaintSession> {
 class PaintSession {
 public:
 
-
-	static const int UNDO_CAPACITY = 20;
-
 	explicit PaintSession(
 		const paintcore::PaintSettings & settings = paintcore::PaintSettings {});
 	PaintSession(int mainWidth, int mainHeight);
@@ -78,9 +75,14 @@ public:
 	// 選択中のレイヤーの全画素を透明にする。レイヤー自体は残り、画素編集の履歴に記録される。
 	void deleteAll();
 
+	int getCanvasWidth() const {
+		return paintSettings.width;
+	}
 
-	int canvasWidth = 0;
-	int canvasHeight = 0;
+	int getCanvasHeight() const {
+		return paintSettings.height;
+	}
+
     int getSelectedLayerId() const { return selectedLayerId; }
     bool selectLayer(int id);
 	// 表示するかどうかと、表示する場合の不透明度は別の設定。どちらも元画像は書き換えない。
@@ -153,7 +155,7 @@ private:
 	// 線の描画中にどんなUI操作をしてもそのストロークの一貫性を保つ
 	paintcore::BrushSettings activeBrush = brushSettings;
     // キャンバス表示時に最背面へ描く色。各レイヤーのFBOには保存しない。
-    ofColor background = ofColor::white;
+    ofColor background;
 	void storeLayerHistory(SessionHistoryEntry & entry, int layerIndex);
 	void restoreLayerFromHistory(SessionHistoryEntry & entry);
 	// idというキーを使ってフィルターを検索するための連想配列
@@ -164,7 +166,7 @@ private:
 
 	void swapCanvasHistory(SessionHistoryEntry & entry);
 	void takeHistoryLayer(SessionHistoryEntry & entry);
-	paintcore::HistoryManager<SessionHistoryEntry, UNDO_CAPACITY> historyManager;
+	paintcore::HistoryManager<SessionHistoryEntry> historyManager;
 
 	paintcore::PaintSettings paintSettings;
 };

@@ -15,14 +15,4 @@ Layer::Layer(
 	ofClear(0, 0, 0, 0);
 	canvas.end();
 }
-
-// 幅と高さだけを指定する便利用。その他の設定はPaintSettingsの既定値を使う。
-Layer::Layer(
-	int layerId,
-	const std::string & layerName,
-	int width,
-	int height)
-	: Layer(layerId, layerName, PaintSettings { width, height }) {
-}
-
 }

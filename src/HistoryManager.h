@@ -5,12 +5,12 @@
 #include <utility>
 
 namespace paintcore {
-// Capacity is a default, not a requirement for the caller to use a fixed history size.
-// 固定容量の環状バッファ。実際に操作を戻す処理は各Entryに委ね、順序と件数だけをここで管理する。
-template<class Entry, int Capacity = 20>
+// 固定容量の環状バッファ
+// 履歴件数はコンストラクタで指定
+template<class Entry>
 class HistoryManager {
 public:
-    explicit HistoryManager(int capacity = Capacity) : entries(checkedCapacity(capacity)) {}
+    explicit HistoryManager(int capacity) : entries(checkedCapacity(capacity)) {}
     // 各履歴枠と未確定枠に共通の初期化を実行する。画像を扱う場合はここで必要なFBOを確保できる。
     template<class Initialize> void initializeEntries(Initialize initialize) {
         for (auto& entry : entries) initialize(entry);

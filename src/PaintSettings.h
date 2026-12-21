@@ -16,6 +16,8 @@ struct PaintSettings {
 	int historyCapacity = 20;
 	// 長いストロークを途中保存するまでのスタンプ数
 	std::size_t strokeChunkSize = 10;
+	// キャンバスの初期背景色
+	ofColor initialBackground = ofColor::white;
 
 	// fbo設定を統一
 	ofFbo::Settings makeFboSettings() const;
