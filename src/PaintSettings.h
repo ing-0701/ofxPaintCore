@@ -7,16 +7,19 @@ namespace paintcore {
 // ソフト全体の設定
 // 縦横比、色形式、履歴キャパ、ストロークの途中保存の間隔
 struct PaintSettings {
-	// 画素ベースのキャンバスサイズ。UIやウィンドウの実寸とは別に指定する。
+	// キャンバスのサイズ
 	int width = 800;
 	int height = 600;
-	// キャンバスや履歴に使うGPU画像の内部形式。既定はRGBAの各成分を浮動小数で保存する。
+	// キャンバスや履歴に使うGPU画像の内部形式(RGBA、浮動小数)
 	int internalFormat = GL_RGBA32F;
-	// 保持する履歴の件数。strokeChunkSizeは長いストロークを途中保存するまでのスタンプ数。
+	// 保持する履歴の件数
 	int historyCapacity = 20;
+	// 長いストロークを途中保存するまでのスタンプ数
 	std::size_t strokeChunkSize = 10;
+	// キャンバスの初期背景色
+	ofColor initialBackground = ofColor::white;
 
-	// 同じキャンバスの画像同士で寸法と形式が一致するよう、共通の設定に変換する。
+	// fbo設定を統一
 	ofFbo::Settings makeFboSettings() const;
 };
 

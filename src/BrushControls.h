@@ -57,7 +57,7 @@ public:
 		}
 	}
 
-	// 色のRGB、ペン／消しゴムの選択、配置間隔などは変更しない。
+	// スライダーの値をBrushSettingsに反映する
 	void applyTo(paintcore::BrushSettings & settings) {
 		settings.size = static_cast<float>(penSize);
 		settings.eraserSize = static_cast<float>(eraserSize);

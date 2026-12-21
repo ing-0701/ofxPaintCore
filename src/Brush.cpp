@@ -4,14 +4,16 @@
 
 namespace paintcore {
 
-// ブラシ設定を描画単位へ変換する共通の計算。円と画像ブラシで同じ幅の基準を使う。
+// 設定値をキャンバス上の半径（px）へ変換
+// 直径は設定値の50倍
 float brushRadius(float strokeSize) {
 	return strokeSize * 25.0f;
 }
 
 namespace {
 
-// 外部から画像やコールバックが指定されていない場合の描画。
+// stampのデフォルト
+// 円ブラシ
 void drawCircleStamp(const glm::vec2& center, float radius) {
 	ofDrawCircle(center.x, center.y, radius);
 }
@@ -23,7 +25,7 @@ Brush::Brush()
 	: stamp(drawCircleStamp) {
 }
 
-// 簡易ブラシへ切り替えるため、先に詳細ブラシの登録を解除する。
+// Stampへ切り替えるため、先にDetailedStampの登録を解除
 void Brush::setStamp(Stamp newStamp) {
     detailedStamp = {};
 	if (newStamp) {
@@ -33,10 +35,12 @@ void Brush::setStamp(Stamp newStamp) {
 	}
 }
 
-// 実際の描画はdrawから行う。ここでは関数の所有権を移すだけ。
+// DetailedStampのセット
 void Brush::setDetailedStamp(DetailedStamp value) { detailedStamp = std::move(value); }
 
+// DetailedStampに任意の画像のブラシをセット
 void Brush::setImageStamp(std::shared_ptr<ofImage> image) {
+
 	if (!image || !image->isAllocated()
 		|| image->getWidth() <= 0.0f
 		|| image->getHeight() <= 0.0f) {
@@ -46,14 +50,15 @@ void Brush::setImageStamp(std::shared_ptr<ofImage> image) {
 
 	setDetailedStamp(
 		[image](const StampInfo & info) {
-			// 登録後に画像が解放・変更された場合にも備える。
+
+			// DetailedStampが登録された後に画像が解放・変更された場合に備える
 			if (!image->isAllocated()
 				|| image->getWidth() <= 0.0f
 				|| image->getHeight() <= 0.0f) {
 				return;
 			}
 
-			// 直径を横幅として、素材の縦横比から高さを出す。長方形の素材も引き伸ばさずに使える。
+			// 直径を横幅として、素材の縦横比から高さを出す(長方形の素材を引き伸ばさない)
 			const float width = info.radius * 2.0f;
 			const float height = width * image->getHeight() / image->getWidth();
 

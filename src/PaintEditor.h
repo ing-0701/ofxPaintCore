@@ -172,7 +172,7 @@ public:
 
 	// 配置を受け取らない場合はキャンバスの右側を起点に標準配置を組み立てる。
 	void setup() {
-		const float x = paint.canvasWidth + 8.0f;
+		const float x = paint.getCanvasWidth() + 8.0f;
 
 		PaintEditorLayout defaultLayout;
 		defaultLayout.colorPickerPosition = { x, 20.0f };

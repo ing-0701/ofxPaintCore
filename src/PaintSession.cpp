@@ -9,10 +9,9 @@ namespace paintcore {
 
 // 設定と履歴の枠の数を決める。GPU画像の確保はsetupまで遅らせる。
 PaintSession::PaintSession(const paintcore::PaintSettings & settings)
-	: historyManager(settings.historyCapacity), paintSettings(settings) {
-	canvasWidth = paintSettings.width;
-	canvasHeight = paintSettings.height;
-
+	: background(settings.initialBackground)
+	, historyManager(settings.historyCapacity)
+	, paintSettings(settings) {
 }
 
 PaintSession::PaintSession(int mainWidth, int mainHeight)
@@ -21,6 +20,7 @@ PaintSession::PaintSession(int mainWidth, int mainHeight)
 
 // 最初のレイヤー、レイヤー拡張、履歴用のGPU画像を初期化して、初期選択を確定する。
 void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
+
     if (initialized) throw std::logic_error("PaintSession is already initialized.");
 	const int initialLayerId = engine.setup(paintSettings);
 	const ofFbo::Settings fboSettings = paintSettings.makeFboSettings();
@@ -33,7 +33,7 @@ void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
 		});
 
 	if (!filter) filter = std::make_unique<LayerExtension>();
-	filter->setup(canvasWidth, canvasHeight);
+	filter->setup(getCanvasWidth(), getCanvasHeight());
 	filter->markDirty();
 
 	extensions.emplace(initialLayerId, std::move(filter));
@@ -270,7 +270,7 @@ int PaintSession::addLayer(std::unique_ptr<LayerExtension> filter, bool recordHi
 		name,
 		paintSettings);
 
-	filter->setup(canvasWidth, canvasHeight);
+	filter->setup(getCanvasWidth(), getCanvasHeight());
 	filter->markDirty();
 
 	// 現在選択中のレイヤーの上に新規レイヤーを作る
@@ -440,7 +440,7 @@ bool PaintSession::setLayerOpacity(int id, float opacity) {
 }
 
 bool PaintSession::pointerPressed(const glm::vec2& p) {
-    if (!initialized || isDrawing() || p.x < 0 || p.y < 0 || p.x >= canvasWidth || p.y >= canvasHeight)
+	if (!initialized || isDrawing() || p.x < 0 || p.y < 0 || p.x >= getCanvasWidth() || p.y >= getCanvasHeight())
         return false;
     beginStroke(p);
     return isDrawing();
@@ -456,7 +456,7 @@ void PaintSession::draw() {
     glBlendEquation(GL_FUNC_ADD);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     ofSetColor(background);
-    ofDrawRectangle(0, 0, canvasWidth, canvasHeight);
+	ofDrawRectangle(0, 0, getCanvasWidth(), getCanvasHeight());
     drawCanvas(isDrawing());
     ofPopStyle();
 }
