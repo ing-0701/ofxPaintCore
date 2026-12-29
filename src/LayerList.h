@@ -5,16 +5,18 @@
 
 namespace paintcoreui {
 
-// ドラッグ終了時に、移動対象の固定IDと配列内の移動先を返す。初期値は無効な操作を表す。
+// ドラッグ終了時に、移動対象のIDと配列内の移動先を返す
+// 初期値は無効な操作を表す
+// これを受けて実際に挿入するのはPaintEngine
 struct LayerMoveRequest {
 	int layerId = 0;
 	int destinationIndex = -1;
 };
 
-// レイヤー一覧の配置、スクロール位置、ドラッグ中の対象を管理する。実際の描画と移動は呼び出し側が行う。
+// レイヤー一覧の配置、スクロール位置、ドラッグ中の対象を管理
 class LayerList {
 public:
-	// 全体の表示矩形と一行ごとの高さを決め、スクロールとドラッグの状態を初期化する。
+	// 全体の表示矩形と一行ごとの高さを決め、スクロールとドラッグの状態を初期化
 	void setup(
 		float x,
 		float y,
@@ -22,7 +24,9 @@ public:
 		float rowHeight,
 		int visibleRows) {
 
+		// 要素の縦幅、最低でも1.0f
 		rowHeight_ = std::max(1.0f, rowHeight);
+		// 表示する要素数、最低でも一つ
 		visibleRows_ = std::max(1, visibleRows);
 
 		rect_.set(
@@ -35,11 +39,14 @@ public:
 		draggedLayerId_ = 0;
 	}
 
+	// 全体の表示矩形を取得
 	const ofRectangle & bounds() const {
 		return rect_;
 	}
 
-	// 見えている行の番号を、ウィンドウ上の行矩形に変換する。レイヤー配列における番号とは別。
+	// visibleRowは、リストの見えている部分の中で何番目かの番号(0～)
+	// 例えば、四行表示されているリストで一番上がレイヤー5の時、visibleRow == 0がレイヤー5で、visibleRow == 2がレイヤー3
+	// visibleRowに対応する矩形を取得
 	ofRectangle rowRect(int visibleRow) const {
 		return ofRectangle(
 			rect_.x,
@@ -48,11 +55,12 @@ public:
 			rowHeight_);
 	}
 
+	// 表示中のレイヤーでvisibleRow == 0のレイヤーの配列インデックス
 	int firstVisibleIndex() const {
 		return firstVisible_;
 	}
 
-	// 表示範囲が一覧の末尾を越えないよう、追加・削除・Undoなどの後に位置を補正する。
+	// 表示範囲が一覧の末尾を越えないよう、追加・削除・Undoなどの後に位置を補正
 	void clampScroll(int layerCount) {
 		const int maximum = std::max(0, layerCount - visibleRows_);
 
@@ -78,7 +86,7 @@ public:
 		draggedLayerId_ = 0;
 	}
 
-	// ドロップ先から表示行を求め、スクロール位置を足してレイヤー配列での移動先へ変換する。
+	// ドロップ先から表示行を求め、スクロール位置を足してレイヤー配列での移動先へ変換する
 	LayerMoveRequest endDrag(
 		float x,
 		float y,
@@ -115,7 +123,6 @@ private:
 	ofRectangle rect_;
 	float rowHeight_ = 46.0f;
 	int visibleRows_ = 4;
-	// 現在の表示先頭の配列添字と、ドラッグ中の固定IDを保持する。ドラッグなしのIDは0。
 	int firstVisible_ = 0;
 	int draggedLayerId_ = 0;
 };

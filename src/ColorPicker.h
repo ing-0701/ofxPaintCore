@@ -4,48 +4,65 @@
 #include "ofxGui.h"
 
 namespace paintcoreui {
-// 色相をスライダーで選び、色の矩形上で彩度・明度を指定する。表示寸法と色画像の内部解像度を分けている。
 class ColorPicker {
 public:
-	// 色の矩形とHueの表示寸法を個別に指定する。displaySizeを使うオーバーロードでは正方形を作る。
+	// カラーピッカー本体・色相スライダーのサイズ設定と設置
+	// 変数の初期値再設定
 	void setup(float x, float y, glm::vec2 pickerSize, glm::vec2 hueSize);
-	void setup(float x, float y, float displaySize = 256.0f);
+
 	void drawPicker();
 	void drawHueSlider();
 
-	// 画面座標から色を選ぶ
-	// 枠の外では最寄りの端に丸める
 	void pick(float x, float y);
 
+	// 色と該当する選択位置を更新
+	// 枠の外では最寄りの端に丸める
+	void select(float x, float y);
+	// 選択位置を示す円の描画を更新
+	void drawSelection() const;
+
 	ofColor getColor() const;
-	// Hueスライダーの入力登録を切り替える。描画するかどうかは呼び出し側が決める。
+	// 外部からの色更委
+	void setColor(const ofColor & color);
+
+	// カラーピッカーを非表示にした時に誤反応しないように登録のオンオフを切り替えられるようにする
 	void setEnabled(bool enabled);
-    void setColor(const ofColor& color);
-    void select(float x, float y);
-    void drawSelection() const;
-    bool contains(float x, float y) const { return pickerRect.inside(x, y); }
-	// 色選択部分とHueスライダーを含む領域。
+
+	// マウスがピッカー内にあるかの判定
+	bool contains(float x, float y) const { return pickerRect.inside(x, y); }
+
+	// 色選択部分とHueスライダーを含む領域の取得
 	ofRectangle bounds() const {
 		return pickerRect.getUnion(hue.getShape());
 	}
+
+	// 色相が変わったときだけ見た目を更新
     void update();
 
 private:
 	static constexpr int SIZE = 256;
 
-	// 0〜1の色相。pixelsは色の表を作るCPU画像、textureはその表を表示するGPU画像。
+	// hueは0～1
 	ofxFloatSlider hue;
 	ofPixels pixels;
 	ofTexture texture;
 	ofRectangle pickerRect;
 
-	// 色画像を最後に更新したときの色相。選択座標はウィンドウ座標ではなく色画像上の座標で保持する。
+	// 色画像を最後に更新したときの色
+	// 最新の色相と違った場合更新処理
+	// 起動してすぐ更新するように初期値-1.0f
 	float lastHue = -1.0f;
+	// 選択中の色
 	ofColor pickedColor = ofColor::black;
+	// カラーピッカー上で現在選択されている位置
+	// ウィンドウ座標ではなくカラーピッカー座標(256×256)
     glm::vec2 selection { 0, 255 };
 
-	void updateTexture();
+	// カラーピッカー座標を入れると色が取得できる関数
+	// 下へ進むほど明度が下がるよう上下の向きを反転する
 	ofColor colorAt(int x, int y);
 
+	// 色相が変わったときだけピッカーの画像を更新
+	void updateTexture();
 };
 }

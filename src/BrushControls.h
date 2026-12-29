@@ -5,7 +5,7 @@
 
 namespace paintcoreui {
 
-// ペンと消しゴムの太さ・不透明度のスライダーを保持し、内部のBrushSettingsとの単位を変換する。
+// 太さ・不透明度のスライダーの管理
 class BrushControls {
 public:
 	ofxFloatSlider penSize;
@@ -13,11 +13,13 @@ public:
 	ofxFloatSlider eraserSize;
 	ofxFloatSlider eraserAlpha;
 
-	// 初期のブラシ設定をスライダーの表示範囲へ移す。内部の0〜255のアルファはUIで0〜1として扱う。
+	// ブラシの初期設定でセットアップ
+	// 内部の0〜255のアルファはUIで0〜1として扱う
 	void setup(
 		float x,
 		float y,
 		float width = 256.0f,
+		float height = 30.0f,
 		const paintcore::BrushSettings & initial = {},
 		float minimumSize = 0.05f,
 		float maximumSize = 1.0f,
@@ -26,27 +28,28 @@ public:
 		setupSlider(
 			penSize, "penSize",
 			initial.size, minimumSize, maximumSize,
-			x, y, width);
+			x, y, width, height);
 
 		setupSlider(
 			penAlpha, "penAlpha",
 			initial.color.a / 255.0f,
 			minimumAlpha, maximumAlpha,
-			x, y + 32.0f, width);
+			x, y + 32.0f, width, height);
 
 		setupSlider(
 			eraserSize, "eraserSize",
 			initial.eraserSize, minimumSize, maximumSize,
-			x, y, width);
+			x, y, width, height);
 
 		setupSlider(
 			eraserAlpha, "eraserAlpha",
 			initial.eraserAlpha / 255.0f,
 			minimumAlpha, maximumAlpha,
-			x, y + 32.0f, width);
+			x, y + 32.0f, width, height);
 	}
 
-	// モードに対応する2項目だけを描画する。標準のPaintEditorでは表示する部品をBrushパネルに登録する。
+	// モードに対応する2項目だけを描画
+	// 標準のPaintEditorでは表示する部品をBrushパネルに登録
 	void draw(bool isPen) {
 		if (isPen) {
 			penSize.draw();
@@ -58,18 +61,17 @@ public:
 	}
 
 	// スライダーの値をBrushSettingsに反映する
-	void applyTo(paintcore::BrushSettings & settings) {
-		settings.size = static_cast<float>(penSize);
-		settings.eraserSize = static_cast<float>(eraserSize);
+	void applyTo(paintcore::BrushSettings & brushSettings) {
+		brushSettings.size = static_cast<float>(penSize);
+		brushSettings.eraserSize = static_cast<float>(eraserSize);
 
-		settings.color.a = static_cast<unsigned char>(
+		brushSettings.color.a = static_cast<unsigned char>(
 			static_cast<float>(penAlpha) * 255.0f);
-
-		settings.eraserAlpha = static_cast<float>(eraserAlpha) * 255.0f;
+		brushSettings.eraserAlpha = static_cast<float>(eraserAlpha) * 255.0f;
 	}
 
 private:
-	// 初期値を設定範囲へ収めてから、スタンドアロン表示時の位置とサイズを設定する。
+	// 初期値を設定範囲へ収めてから、表示時の位置とサイズを設定
 	void setupSlider(
 		ofxFloatSlider & slider,
 		const std::string & name,
@@ -78,14 +80,15 @@ private:
 		float maximum,
 		float x,
 		float y,
-		float width) {
+		float width,
+		float height) {
 		slider.setup(
 			name,
 			ofClamp(initial, minimum, maximum),
 			minimum,
 			maximum);
 
-		slider.setSize(width, 30.0f);
+		slider.setSize(width, height);
 		slider.setPosition(x, y);
 	}
 };

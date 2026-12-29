@@ -5,8 +5,8 @@
 
 namespace paintcore {
 
-// レイヤー1と作業用FBOを確保し、初期選択用にレイヤー1のIDを返す。
-int PaintEngine::setup(const PaintSettings & settings) {
+// レイヤー1と作業用FBOを確保し、初期選択用にレイヤー1のIDを返す
+int PaintEngine::setup(const PaintSettings & paintSettings) {
 
 	if (initialized || !layers.empty()) {
 		throw std::logic_error(
@@ -15,18 +15,18 @@ int PaintEngine::setup(const PaintSettings & settings) {
 	}
 
 	// PaintSettingsに保持されたfboの初期化情報を取得
-	const ofFbo::Settings fboSettings = settings.makeFboSettings();
+	const ofFbo::Settings fboSettings = paintSettings.makeFboSettings();
 
 	auto initialLayer = std::make_unique<Layer>(
 		1,
 		"Layer1",
-		settings);
+		paintSettings);
 
 	allocateStrokeBuffers(fboSettings);
 	clearStroke();
 
 	layers.push_back(std::move(initialLayer));
-	strokeChunkSize = std::max<std::size_t>(1, settings.strokeChunkSize);
+	strokeChunkSize = std::max<std::size_t>(1, paintSettings.strokeChunkSize);
 	initialized = true;
 	return layers.front()->id;
 }
@@ -51,18 +51,16 @@ void copyFbo(ofFbo& source, ofFbo& destination) {
 	ofPopStyle();
 }
 
-// スタンプ点と描画開始位置をリセット
-// 確定済みのレイヤー画像は変更しない
+// ストロークの座標と通し番号をリセット
 void PaintEngine::clearStroke() {
 	points.clear();
-	strokePointStartIndex = 0;
+	stampIndexOffset = 0;
 }
 
 // ストロークIDを更新し、描画開始時点の画像を土台として保存
 void PaintEngine::beginStroke(const glm::vec2 & position, ofFbo& canvas, float spacingPx) {
 	clearStroke();
     ++strokeId;
-    stampIndexOffset = 0;
 	strokeSampler.beginStroke(position, points, spacingPx);
 	// チェックポイントにレイヤー全体を保存
 	// 描画中の線がある程度たまるたびにチェックポイントに追加
@@ -74,13 +72,13 @@ void PaintEngine::addStrokePoint(const glm::vec2 & position) {
 	strokeSampler.addStrokePoint(position, points);
 }
 
-// 途中保存済みの点を飛ばしながら、各点の通し番号を渡してブラシを描画する。
-void PaintEngine::drawPendingPoints(const BrushSettings & settings) const {
-	brush.draw(points, strokePointStartIndex, settings, strokeId, stampIndexOffset);
+// 未保存のpointsに、各点の通し番号を渡してブラシを描画
+void PaintEngine::drawPendingPoints(const BrushSettings & brushSettings) const {
+	brush.draw(points, brushSettings, strokeId, stampIndexOffset);
 }
 
-// 毎回同じ土台から未保存の点を描く。プレビューが更新されるたびにアルファが二重に重なることを防ぐ。
-void PaintEngine::drawStroke(const BrushSettings& settings) {
+// 毎回同じ土台から未保存の点を描く
+void PaintEngine::drawStroke(const BrushSettings& brushSettings) {
 	ofFill();
 
 	preFbo2D.begin();
@@ -93,53 +91,44 @@ void PaintEngine::drawStroke(const BrushSettings& settings) {
 
 	// 土台の上に未保存のブラシテクスチャを描く
 	ofEnableAlphaBlending();
-	drawPendingPoints(settings);
+	drawPendingPoints(brushSettings);
 
 	preFbo2D.end();
 
-	// 長いストロークは途中でプレビューを土台へ移し、次回に描き直す点の数を抑える。
+	// ストロークが長くなっていたら、描画処理軽量化のために、途中でプレビューを土台へ移す
 	if (needsCheckpoints()) {
 		copyFbo(preFbo2D, strokeCheckpointFbo);
 		checkpointSaved();
 	}
 }
 
-// キャンバスに重ねて表示する、未確定の最新画像を返す。
-// ↑このコメントは誤りです
-// プレビューには確定済みの画像も含まれる。合成時は対象レイヤーの確定画像をこのFBOに差し替える。
+// 線の描画中に、その線も含めてレイヤーの画像を返す
 ofFbo& PaintEngine::getStrokePreview() {
 	return preFbo2D;
 }
 
-// 最後のプレビューをレイヤーの確定画像として保存し、点列を解放する。
+// 最後のプレビューをレイヤーの確定画像として保存し、点列を解放
 void PaintEngine::commitStroke(ofFbo& canvas) {
 	copyFbo(preFbo2D, canvas);
 	clearStroke();
 }
 
-// 接続のためだけに残した点を除いて、未保存の点を数える。
+// 未保存のスタンプ数が指定数に達したら途中保存する
 bool PaintEngine::needsCheckpoints() const {
-	return points.size() - strokePointStartIndex >= strokeChunkSize;
+	return points.size() >= strokeChunkSize;
 }
 
-// 前半を画像に移したため、点列は最後の点だけ残す。通し番号は次回のスタンプに引き継ぐ。
+// 途中保存したスタンプ数を記録し、保存済みの座標を破棄する
 void PaintEngine::checkpointSaved() {
-	// 次の点との補間に使うため、最後の座標だけ残す
-	// ↑このコメントは誤りです
-	// 曲線の続きに必要な座標と距離はStrokeSamplerが保持する。ここでは描画済みの末尾を点列の先頭に残し、通し番号の起点として扱う。
-	const glm::vec2 lastPoint = points.back();
-    stampIndexOffset += points.size() - 1;
+	stampIndexOffset += points.size();
 	points.clear();
-	points.push_back(lastPoint);
-	// 残した点はすでに画像へ描画済みなので、再描画しない
-	strokePointStartIndex = 1;
 }
 
 const std::vector<std::unique_ptr<Layer>>& PaintEngine::getLayers() const {
 	return layers;
 }
 
-// 並べ替えで変わらないIDを、その時点の一覧の添字に解決する。
+// とあるIDのレイヤーの配列indexを取得
 int PaintEngine::findLayerIndex(int layerId) const {
 	for (int i = 0; i < static_cast<int>(layers.size()); i++) {
 		if (layers[i]->id == layerId) {
@@ -149,7 +138,7 @@ int PaintEngine::findLayerIndex(int layerId) const {
 	return -1;
 }
 
-// 有効なIDが前提の取得。未確認のIDから読む場合はfindLayerIndexで存在を先に調べる。
+// とあるIDのレイヤーの実体を取得
 Layer& PaintEngine::getLayer(int layerId) {
 	const int index = findLayerIndex(layerId);
 	if (index == -1) {
@@ -158,6 +147,7 @@ Layer& PaintEngine::getLayer(int layerId) {
 	return *layers[index];
 }
 
+// レイヤーの新規作成、undo/redo、レイヤーの並べ替え時に呼ばれる挿入処理
 void PaintEngine::insertLayerAt(int index, std::unique_ptr<Layer> layer) {
 	if (index < 0 || index > static_cast<int>(layers.size())) {
 		throw std::out_of_range("Layer insertion index is out of range.");
@@ -166,7 +156,8 @@ void PaintEngine::insertLayerAt(int index, std::unique_ptr<Layer> layer) {
 	layers.insert(layers.begin() + index, std::move(layer));
 }
 
-// 画像を含むレイヤーの所有権を呼び出し元へ移す。履歴に保持する場合はオブジェクト自体が残る。
+// 画像を含むレイヤーの所有権を呼び出し元へ移す
+// これによってレイヤーのオブジェクト自体を履歴に残せる
 std::unique_ptr<Layer> PaintEngine::takeLayerAt(int index) {
 	if (index < 0 || index >= static_cast<int>(layers.size())) {
 		throw std::out_of_range("Layer index is out of range.");
@@ -178,7 +169,7 @@ std::unique_ptr<Layer> PaintEngine::takeLayerAt(int index) {
 	return layer;
 }
 
-// 同じレイヤーを指定された最終位置へ差し込み直す。IDや画像はそのまま。
+// レイヤーの配列内での移動
 void PaintEngine::moveLayer(int layerId, int destinationIndex) {
 	const int count = static_cast<int>(layers.size());
 	if (destinationIndex < 0 || destinationIndex >= count) {

@@ -20,64 +20,81 @@ public:
 	// 補間点ごとに描くブラシスタンプ
 	Brush brush;
 
+	// レイヤー1と作業用FBOを確保し、初期選択用にレイヤー1のIDを返す
+	int setup(const PaintSettings & paintSettings = PaintSettings {});
+
 	// プレビュー用と途中保存用のFBOを、キャンバスと同じ設定で用意
 	void allocateStrokeBuffers(const ofFbo::Settings & settings);
 
-	// 入力を受け始めるときに、対象レイヤーの現在の画像を途中保存用の土台にする。
+	// ストロークIDを更新し、描画開始時点の画像を土台として保存
 	void beginStroke(const glm::vec2 & position, ofFbo & canvas, float spacingPx = 3.0f);
+
 	void addStrokePoint(const glm::vec2 & position);
 
-	// 土台に未保存の点を重ねてプレビューを更新する。確定時はその画像を対象レイヤーへコピーする。
-	void drawStroke(const BrushSettings & settings);
+	// 毎回同じ土台から未保存の点を描く
+	void drawStroke(const BrushSettings & brushSettings);
+
+	// 線の描画中に、その線も含めてレイヤーの画像を返す
 	ofFbo & getStrokePreview();
+
+	// 最後のプレビューをレイヤーの確定画像として保存し、点列を解放
 	void commitStroke(ofFbo & canvas);
 
 	// レイヤー一覧の並び順。レイヤーの固定IDから添字を引き直せる。
 	const std::vector<std::unique_ptr<Layer>> & getLayers() const;
 
+	// とあるIDのレイヤーの配列indexを取得
 	int findLayerIndex(int layerId) const;
+
+	// とあるIDのレイヤーの実体を取得
 	Layer & getLayer(int layerId);
 
-	// 挿入と取り出しは画像をコピーせず、レイヤーオブジェクトの所有権を移す。
+	// レイヤーの新規作成、undo/redo、レイヤーの並べ替え時に呼ばれる挿入処理
 	void insertLayerAt(int index, std::unique_ptr<Layer> layer);
+
+	// 画像を含むレイヤーの所有権を呼び出し元へ移す
+	// これによってレイヤーのオブジェクト自体を履歴に残せる
 	std::unique_ptr<Layer> takeLayerAt(int index);
+
+	// レイヤーの配列内での移動
 	void moveLayer(int layerId, int destinationIndex);
 
-	int setup(const PaintSettings & settings = PaintSettings {});
-
 private:
-	void clearStroke();
 
 	// この数の未保存点がたまったら途中保存する
 	std::size_t strokeChunkSize;
 
-	// 入力を等間隔の位置へ変換する。pointsは途中保存以降の位置と、接続に必要な最後の点を保持する。
-	// ↑このコメントは誤りです
-	// pointsは未保存のスタンプ位置と、途中保存直後に残す描画済みの1点を保持する。曲線の補間状態はStrokeSamplerが管理する。
+	// 入力座標を補間し、指定間隔のスタンプ座標を生成する
 	StrokeSampler strokeSampler;
+	// まだ途中保存されていないスタンプの座標
 	std::vector<glm::vec2> points;
-
-	// pointsのうち、描画を始める位置
-	// 0：先頭から描く
-	// 1：先頭は接続用の点なので、描かずに飛ばす
-	// ↑このコメントは誤りです
-	// 1：先頭は前回の途中保存で描画済みなので、再描画せずに飛ばす。
-	std::size_t strokePointStartIndex = 0;
 
     // ストロークの識別ID
 	// ブラシが回転しても毎描画で同じ回転になるようにする、ハッシュ値の元となる値
     std::uint64_t strokeId = 0;
-	// 途中保存したときに、ストローク全体の各ポイントの通し番号が崩れてしまわないようにするためのオフセット
+
+	// 現在のストロークで、すでに途中保存されたスタンプの総数
+	// points内のインデックスに加算することでストローク全体の通し番号を求める
 	std::uint64_t stampIndexOffset = 0;
 
 	// 最新の部分が描かれる方
 	ofFbo preFbo2D;
+
 	// 描画前のキャンバス全体と、描画中の線の古い部分を保持
 	ofFbo strokeCheckpointFbo;
 
-	void drawPendingPoints(const BrushSettings & settings) const;
+	// ストロークの座標と通し番号をリセット
+	void clearStroke();
+
+	// 未保存のpointsに、各点の通し番号を渡してブラシを描画
+	void drawPendingPoints(const BrushSettings & brushSettings) const;
+
+	// 未保存のスタンプ数が指定数に達したら途中保存する
 	bool needsCheckpoints() const;
+
+	// 途中保存したスタンプ数を記録し、保存済みの座標を破棄する
 	void checkpointSaved();
+
 	// セッションの実画像を所有する。先頭に近い要素ほどレイヤー一覧では上、合成では手前。
 	std::vector<std::unique_ptr<Layer>> layers;
 
