@@ -16,7 +16,6 @@ float brushRadius(float strokeSize);
 // 個々のブラシの設定
 // 太さ、色、ペンか消しゴムか、消しゴムの透明度、ブラシの角度、ブラシの間隔
 struct BrushSettings {
-
 	float size = 0.1f;
 	float eraserSize = 0.1f;
 	ofColor color = ofColor::black;
@@ -70,9 +69,7 @@ public:
 	// 設定されている色・太さ・不透明度でpointsに沿ってブラシを描画
 	void draw(
 		const std::vector<glm::vec2> & points,
-		// 点列の途中から描く場合の開始位置。indexOffsetは分割描画前のストローク内での番号を再現するために使う。
-		std::size_t firstPoint,
-		const BrushSettings & settings,
+		const BrushSettings & brushSettings,
         std::uint64_t strokeId = 0,
         std::uint64_t indexOffset = 0) const;
 

@@ -7,36 +7,37 @@
 
 namespace paintcore {
 
-// 設定と履歴の枠の数を決める。GPU画像の確保はsetupまで遅らせる。
-PaintSession::PaintSession(const paintcore::PaintSettings & settings)
-	: background(settings.initialBackground)
-	, historyManager(settings.historyCapacity)
-	, paintSettings(settings) {
+// コンストラクタで初期設定paintSettingを受け取る
+PaintSession::PaintSession(const paintcore::PaintSettings & paintSettings)
+	: background(paintSettings.initialBackground)
+	, historyManager(paintSettings.historyCapacity)
+	, paintSettings(paintSettings) {
 }
 
-PaintSession::PaintSession(int mainWidth, int mainHeight)
-	: PaintSession(paintcore::PaintSettings { mainWidth, mainHeight }) {
-}
-
-// 最初のレイヤー、レイヤー拡張、履歴用のGPU画像を初期化して、初期選択を確定する。
-void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
+// 最初のレイヤー、レイヤー拡張、履歴用のGPU画像を初期化して、初期選択を確定する
+// LayerExtensionを継承したクラスのオブジェクト、initialExtensionを受け取る
+// このオブジェクトはGlowingDrawingで言うとフィルター
+// initialExtensionが空だった場合は標準のLayerExtensionを生成し通常の描画を行う
+void PaintSession::setup(std::unique_ptr<LayerExtension> initialExtension) {
 
     if (initialized) throw std::logic_error("PaintSession is already initialized.");
+
 	const int initialLayerId = engine.setup(paintSettings);
 	const ofFbo::Settings fboSettings = paintSettings.makeFboSettings();
 
 	historySwapFbo.allocate(fboSettings);
 
+	// デフォルトでは、履歴配列で最初にすべきことはただfboを用意するだけ
 	historyManager.initializeEntries(
 		[&fboSettings](SessionHistoryEntry & entry) {
 			entry.image.allocate(fboSettings);
 		});
 
-	if (!filter) filter = std::make_unique<LayerExtension>();
-	filter->setup(getCanvasWidth(), getCanvasHeight());
-	filter->markDirty();
+	if (!initialExtension) initialExtension = std::make_unique<LayerExtension>();
+	initialExtension->setup(getCanvasWidth(), getCanvasHeight());
+	initialExtension->markDirty();
 
-	extensions.emplace(initialLayerId, std::move(filter));
+	extensions.emplace(initialLayerId, std::move(initialExtension));
 
 	selectedLayerId = initialLayerId;
 	nextLayerId = initialLayerId + 1;
@@ -44,37 +45,45 @@ void PaintSession::setup(std::unique_ptr<LayerExtension> filter) {
     initialized = true;
 }
 
-// 描画先のレイヤーIDとストローク用設定を押下時に固定する。途中でUIの値が変わっても混ざらない。
+// 描画先のレイヤーIDとブラシ設定をストローク開始に固定
 void PaintSession::beginStroke(const glm::vec2 & position) {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) return;
 	if (!initialized || isDrawing()) return;
 	if (!getLayer(selectedLayerId).visible) return;
+
     activeBrush = brushSettings;
     previewDirty = true;
-    previewReady = false;
 	strokeLayerId = selectedLayerId;
 	paintcore::Layer & layer = getLayer(strokeLayerId);
 
+	// ストローク開始時に編集前の画像を履歴に保存
+	auto& entry = pushHistory();
+	entry.type = SessionHistoryType::CanvasEdit;
+	entry.layerId = layer.id;
+	copyFbo(layer.canvas, entry.image);
+
+	// 線の描画開始
 	engine.beginStroke(
 		position,
 		layer.canvas,
 		activeBrush.spacingPx);
 }
 
-// 有効な入力を点列の補間処理へ渡す。プレビューは次回に必要になった時点で更新する。
+// 点列補間用の座標を追加
+// プレビュー更新フラグをtrueに
 void PaintSession::addStrokePoint(const glm::vec2 & position) {
     if (!isDrawing() || !std::isfinite(position.x) || !std::isfinite(position.y)) return;
 	engine.addStrokePoint(position);
     previewDirty = true;
 }
 
+// 
 // 上書き合成の前に、必要な場合だけ現在のストロークのプレビューを描き直す。
 void PaintSession::drawCanvas(bool drawingFlag) {
-	if (isDrawing() && (!previewReady || previewDirty)) {
+	if (isDrawing() && (previewDirty)) {
 		engine.drawStroke(activeBrush);
 		getExtension(strokeLayerId).markDirty();
 
-		previewReady = true;
 		previewDirty = false;
 	}
 
@@ -96,7 +105,8 @@ void PaintSession::drawCanvas(bool drawingFlag) {
 				return;
 			}
 
-			// レイヤー拡張の描画全体に1回だけ不透明度を適用するため、透明な中間画像に描く。必要になった初回に確保する。
+			// レイヤー拡張機能に複数枚のfboが使われるとき、不透明度を調整するために
+			// 一度全てのfboをlayerOpacityFboに描きこんでから半透明にする
 			if (!layerOpacityFbo.isAllocated()) {
 				layerOpacityFbo.allocate(paintSettings.makeFboSettings());
 			}
@@ -110,7 +120,8 @@ void PaintSession::drawCanvas(bool drawingFlag) {
 		});
 }
 
-// レイヤー画像を複製せず、一覧から取り出したオブジェクトと拡張を履歴に預ける。
+// 既存のレイヤーを消すときに、履歴を保存して対応する拡張機能(extension)も消す
+// 消すというのはdeleteだけじゃなくてレイヤー追加のundoなども該当する
 void PaintSession::storeLayerHistory(SessionHistoryEntry& entry, int layerIndex) {
 	entry.layerIndex = layerIndex;
 	entry.storedLayer = engine.takeLayerAt(layerIndex);
@@ -121,7 +132,8 @@ void PaintSession::storeLayerHistory(SessionHistoryEntry& entry, int layerIndex)
 	extensions.erase(id);
 }
 
-// 保存した位置に同じレイヤーを戻す。拡張には、復帰後に表示を更新できるよう変更を通知する。
+// storeLayerHistoryで削除されたレイヤーの復元
+// 元の位置にレイヤーと拡張機能(extension)を戻す
 void PaintSession::restoreLayerFromHistory(SessionHistoryEntry& entry) {
 	const int id = entry.storedLayer->id;
 
@@ -131,7 +143,7 @@ void PaintSession::restoreLayerFromHistory(SessionHistoryEntry& entry) {
 	engine.insertLayerAt(entry.layerIndex, std::move(entry.storedLayer));
 }
 
-// 一時FBOを介して現在画像と履歴画像を交換する。同じ処理をUndoとRedoの両方に使用する。
+// UndoやRedoの際に、一時fboを介して現在画像と履歴画像を交換する
 void PaintSession::swapCanvasHistory(SessionHistoryEntry& entry) {
 	paintcore::Layer & layer = getLayer(entry.layerId);
 	ofFbo & target = layer.canvas;
@@ -143,6 +155,7 @@ void PaintSession::swapCanvasHistory(SessionHistoryEntry& entry) {
 	getExtension(layer.id).markDirty();
 }
 
+// undoやredoで既存のレイヤーを消すときに呼ばれる
 // レイヤーの位置を調べてから履歴を保存する関数
 // レイヤー削除時はすでに位置がわかってるから直接storeLayerHistoryを呼ぶ
 void PaintSession::takeHistoryLayer(SessionHistoryEntry& entry) {
@@ -155,12 +168,14 @@ void PaintSession::takeHistoryLayer(SessionHistoryEntry& entry) {
 	storeLayerHistory(entry, layerIndex);
 }
 
-// 種類に応じて操作を取り消す。レイヤー構成を戻すときは、必要な選択やID発行状態も復元する。
+// 種類に応じて操作を取り消す
+// レイヤー構成を戻すときは、必要な選択やID発行状態も復元する
 void SessionHistoryEntry::undo(PaintSession& tool) {
 	switch (type) {
 	case SessionHistoryType::Custom:
         if (custom) custom->undo(tool);
         break;
+
 	case SessionHistoryType::CanvasEdit:
 		tool.swapCanvasHistory(*this);
 		break;
@@ -178,12 +193,14 @@ void SessionHistoryEntry::undo(PaintSession& tool) {
 	}
 }
 
-// Undoで預けた画像またはレイヤーを使い、操作後の状態に進め直す。
+// 種類に応じて操作後の状態に進め直す
+// レイヤー構成を戻すときは、必要な選択やID発行状態も復元する
 void SessionHistoryEntry::redo(PaintSession & tool) {
 	switch (type) {
 	case SessionHistoryType::Custom:
         if (custom) custom->redo(tool);
         break;
+
 	case SessionHistoryType::CanvasEdit:
 		tool.swapCanvasHistory(*this);
 		break;
@@ -201,7 +218,8 @@ void SessionHistoryEntry::redo(PaintSession & tool) {
 	}
 }
 
-// スロットの操作情報と、預かっていたレイヤーや拡張を解放する。imageの確保は次の操作にも使う。
+// このSessionHistoryEntryのオブジェクトの、スロットの操作情報と、預かっていたレイヤーや拡張を解放する
+// imageは次の操作にも使うため解放しない
 void SessionHistoryEntry::reset() {
     custom.reset();
 	storedLayer.reset();
@@ -216,7 +234,8 @@ void SessionHistoryEntry::reset() {
 	nextIdAfter = 0;
 }
 
-// ストロークが確定するまで履歴を操作しない。
+// SessionHistoryEntryのオブジェクトのundoを呼び出す
+// ストロークが確定するまで履歴を操作しない
 void PaintSession::undo() {
 	if (strokeLayerId != 0) {
 		return;
@@ -225,7 +244,7 @@ void PaintSession::undo() {
 	historyManager.undo(*this);
 }
 
-// Redoも同じ条件で、再実行できる位置があるかは履歴側が判定する。
+// Redoも同様
 void PaintSession::redo() {
 	if (strokeLayerId != 0) {
 		return;
@@ -234,7 +253,7 @@ void PaintSession::redo() {
 	historyManager.redo(*this);
 }
 
-// 透明で塗りつぶす前の画像を履歴にコピーし、レイヤーの選択と順番を保ったまま画素だけ消す。
+// 履歴にレイヤーの内容を保存した後、fboをクリアする
 void PaintSession::deleteAll() {
 	if (strokeLayerId != 0) {
 		return;
@@ -242,7 +261,7 @@ void PaintSession::deleteAll() {
 
 	paintcore::Layer & layer = getLayer(selectedLayerId);
 
-    auto& entry = prepareHistory();
+    auto& entry = pushHistory();
     entry.type = SessionHistoryType::CanvasEdit;
     entry.layerId = layer.id;
     copyFbo(layer.canvas, entry.image);
@@ -250,15 +269,14 @@ void PaintSession::deleteAll() {
 	layer.canvas.begin();
 	ofClear(0, 0, 0, 0);
 	layer.canvas.end();
-    finishHistory();
 
 	getExtension(layer.id).markDirty();
 }
 
-// 透明なレイヤーを選択中の位置の上に追加し、新しいIDを返す。描画中は追加せず0を返す。
-int PaintSession::addLayer(std::unique_ptr<LayerExtension> filter, bool recordHistory) {
+// 透明なレイヤーを選択中の位置の上に追加し、新しいIDを返す
+int PaintSession::addLayer(std::unique_ptr<LayerExtension> extension) {
     if (strokeLayerId != 0) return 0;
-    if (!filter) filter = std::make_unique<LayerExtension>();
+    if (!extension) extension = std::make_unique<LayerExtension>();
 
 	// IDと表示名を決める
 	const int id = nextLayerId;
@@ -270,39 +288,32 @@ int PaintSession::addLayer(std::unique_ptr<LayerExtension> filter, bool recordHi
 		name,
 		paintSettings);
 
-	filter->setup(getCanvasWidth(), getCanvasHeight());
-	filter->markDirty();
+	extension->setup(getCanvasWidth(), getCanvasHeight());
+	extension->markDirty();
 
 	// 現在選択中のレイヤーの上に新規レイヤーを作る
-	// 選択中のレイヤーがないときは基本起動時につき最初のレイヤーを生成
+	// 選択中のレイヤーがないときは基本起動時につき、最初のレイヤーとして配列の先頭に追加
 	const int selectedIndex = findLayerIndex(selectedLayerId);
+	// インデックスが小さいほど上のレイヤーになるため、selectedIndexにしたら今選択中のレイヤーの上にくる
 	const int insertIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
-	if (recordHistory) {
-		SessionHistoryEntry & entry = prepareHistory();
+	SessionHistoryEntry & entry = pushHistory();
 
-		entry.type = SessionHistoryType::LayerAdded;
-		entry.layerId = id;
-		entry.layerIndex = insertIndex;
-		entry.selectedBefore = selectedLayerId;
-		entry.selectedAfter = id;
-		entry.nextIdBefore = nextLayerId;
-		entry.nextIdAfter = nextLayerId + 1;
-	}
+	entry.type = SessionHistoryType::LayerAdded;
+	entry.layerId = id;
+	entry.layerIndex = insertIndex;
+	entry.selectedBefore = selectedLayerId;
+	entry.selectedAfter = id;
+	entry.nextIdBefore = nextLayerId;
+	entry.nextIdAfter = nextLayerId + 1;
+	
 
-	extensions.emplace(id, std::move(filter));
+	extensions.emplace(id, std::move(extension));
 
     engine.insertLayerAt(insertIndex, std::move(layer));
 
 	++nextLayerId;
 	selectedLayerId = id;
-
-	if (recordHistory) {
-		finishHistory();
-	} else {
-        // An unrecorded structural edit must not leave old actions targeting reused IDs.
-        clearHistory();
-    }
 
 	return id;
 }
@@ -319,24 +330,21 @@ LayerExtension& PaintSession::getExtension(int layerId) {
 	return *extensions.at(layerId);
 }
 
-// 最後の入力がまだプレビューに反映されていない場合はここで描画する。元画像を履歴に保存してから確定する。
+// 最後の入力をプレビューに反映し、ストロークをレイヤーに確定する
 void PaintSession::commitStroke() {
     if (!isDrawing()) return;
-    if (!previewReady || previewDirty) engine.drawStroke(activeBrush);
+
+    if (previewDirty) engine.drawStroke(activeBrush);
+
 	paintcore::Layer & layer = getLayer(strokeLayerId);
 
-    auto& entry = prepareHistory();
-    entry.type = SessionHistoryType::CanvasEdit;
-    entry.layerId = layer.id;
-    copyFbo(layer.canvas, entry.image);
 	engine.commitStroke(layer.canvas);
-    finishHistory();
 	getExtension(layer.id).markDirty();
 
 	strokeLayerId = 0;
 }
 
-// 固定IDで対象を指定し、一覧内の最終位置に移す。現在の実装では移動そのものは履歴に追加しない。
+// 固定IDで対象を指定し、一覧内の最終位置に移す
 void PaintSession::moveLayer(int id, int index) {
 	if (isDrawing()) {
 		return;
@@ -355,7 +363,7 @@ void PaintSession::moveLayer(int id, int index) {
 	engine.moveLayer(id, index);
 }
 
-// 一覧から削除し、隣のレイヤーへ選択を移す。画像と拡張はUndoに備えて履歴へ預ける。
+// 一覧から削除し、隣のレイヤーへ選択を移す
 void PaintSession::deleteLayer(int layerId) {
 	const auto & layers = engine.getLayers();
 
@@ -383,7 +391,7 @@ void PaintSession::deleteLayer(int layerId) {
 	}
 
 	// 削除操作を履歴に記録する
-	SessionHistoryEntry & entry = prepareHistory();
+	SessionHistoryEntry & entry = pushHistory();
 
 	entry.type = SessionHistoryType::LayerDeleted;
 	entry.layerId = layerId;
@@ -393,24 +401,17 @@ void PaintSession::deleteLayer(int layerId) {
     // 削除時の位置を記録し、レイヤー本体を履歴へ預ける
 	storeLayerHistory(entry, deleteIndex);
 
-    selectedLayerId = selectedAfter;
-
-	finishHistory();
+	selectedLayerId = selectedAfter;
 }
 
-// 作業用の履歴を準備する。Redoの破棄はfinishHistoryで確定した時だけ行う。
-SessionHistoryEntry& PaintSession::prepareHistory() {
-	return historyManager.prepare();
-}
-
-void PaintSession::finishHistory() {
-	historyManager.finish();
+// 呼び出した時点でRedo履歴を破棄し、新しいUndo履歴の書き込み先を返す
+SessionHistoryEntry& PaintSession::pushHistory() {
+	return historyManager.push();
 }
 
 void PaintSession::clearHistory() {
 	historyManager.clear();
 }
-
 
 bool PaintSession::selectLayer(int id) {
     if (isDrawing() || findLayerIndex(id) < 0) return false;
@@ -428,7 +429,8 @@ bool PaintSession::setLayerVisible(int id, bool visible) {
 	return true;
 }
 
-// 選択と独立にIDで指定して表示倍率を設定する。有限の入力だけ受け付け、0〜1に制限する。
+// 選択状態に関係なく、IDで指定したレイヤーの不透明度を設定する
+// 有限の入力だけ受け付け、0〜1に制限する
 bool PaintSession::setLayerOpacity(int id, float opacity) {
 	if (isDrawing() || findLayerIndex(id) < 0 || !std::isfinite(opacity)) {
 		return false;
@@ -446,8 +448,10 @@ bool PaintSession::pointerPressed(const glm::vec2& p) {
     return isDrawing();
 }
 void PaintSession::pointerDragged(const glm::vec2& p) { addStrokePoint(p); }
-// リリース位置を点列へ追加せず、最後のドラッグまでに作った線を確定する。
+
+// リリース位置を点列へ追加せず、最後のドラッグまでに作った線を確定する
 void PaintSession::pointerReleased() { commitStroke(); }
+
 // 背景色を先に描き、その上へ確定画像と必要なプレビューを合成する。
 void PaintSession::draw() {
     ofPushStyle();
@@ -460,13 +464,16 @@ void PaintSession::draw() {
     drawCanvas(isDrawing());
     ofPopStyle();
 }
-// アプリ独自の処理が成功した後、その取り消しと再実行を担当する操作を履歴に登録する。
+
+// アプリ独自の処理が成功した後、その取り消しと再実行を担当する操作を履歴に登録する
+// 独自の履歴操作は、アプリごとにHistoryActionを継承して作られる派生クラスが管理するので、
+// そのクラスのオブジェクトをentry.customに入れる
 bool PaintSession::recordAction(std::unique_ptr<HistoryAction<PaintSession>> action) {
     if (!action || isDrawing()) return false;
-    auto& entry = prepareHistory();
+
+    auto& entry = pushHistory();
     entry.type = SessionHistoryType::Custom;
     entry.custom = std::move(action);
-    finishHistory();
     return true;
 }
 

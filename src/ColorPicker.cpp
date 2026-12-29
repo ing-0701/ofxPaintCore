@@ -3,11 +3,8 @@
 
 namespace paintcoreui {
 
-// 以前からの指定方法を、正方形の色領域と高さ30pxのHueへ変換する。
-void ColorPicker::setup(float x, float y, float displaySize) {
-	setup(x, y, { displaySize, displaySize }, { displaySize, 30.0f });
-}
-
+// カラーピッカー本体・色相スライダーのサイズ設定と設置
+// 変数の初期値再設定
 void ColorPicker::setup(
 	float x, float y, glm::vec2 pickerSize, glm::vec2 hueSize) {
 
@@ -22,6 +19,7 @@ void ColorPicker::setup(
 	pixels.allocate(SIZE, SIZE, OF_PIXELS_RGBA);
 	texture.allocate(pixels);
 
+	// 起動してすぐ更新するように初期値-1.0f
 	lastHue = -1.0f;
 	pickedColor = ofColor::black;
 	selection = { 0.0f, SIZE - 1.0f };
@@ -29,7 +27,8 @@ void ColorPicker::setup(
 	updateTexture();
 }
 
-// 内部画像では横方向が彩度、縦方向が明度。下へ進むほど明度が下がるよう上下の向きを反転する。
+// カラーピッカー座標を入れると色が取得できる関数
+// 下へ進むほど明度が下がるよう上下の向きを反転する
 ofColor ColorPicker::colorAt(int x, int y) {
 	ofColor color;
 	color.setHsb(
@@ -39,11 +38,9 @@ ofColor ColorPicker::colorAt(int x, int y) {
 	return color;
 }
 
-// 色相が変わったときだけ色の表を作り直し、GPUへ転送する。選択位置の変更だけでは表自体は変化しない。
+// 色相が変わったときだけピッカーの画像を更新
 void ColorPicker::updateTexture() {
-	const float currentHue = hue;
-
-	if (currentHue == lastHue) {
+	if (hue == lastHue) {
 		return;
 	}
 
@@ -54,10 +51,9 @@ void ColorPicker::updateTexture() {
 	}
 
 	texture.loadData(pixels);
-	lastHue = currentHue;
+	lastHue = hue;
 }
 
-// 固定解像度の色画像を、指定された画面上の矩形へ拡大縮小して描く。
 void ColorPicker::drawPicker() {
 	updateTexture();
 
@@ -75,10 +71,16 @@ void ColorPicker::drawHueSlider() {
 	hue.draw();
 }
 
-void ColorPicker::select(float x, float y) {
-	// 画面上の位置を、256×256の色画像内の位置へ変換する
-	const float textureX = (x - pickerRect.x) * SIZE / pickerRect.width;
+void ColorPicker::pick(float x, float y) {
+	select(x, y);
+	drawSelection();
+}
 
+// 色と該当する選択位置を更新
+// 枠の外では最寄りの端に丸める
+void ColorPicker::select(float x, float y) {
+	// ウィンドウ座標を、カラーピッカー座標(256×256)へ変換
+	const float textureX = (x - pickerRect.x) * SIZE / pickerRect.width;
 	const float textureY = (y - pickerRect.y) * SIZE / pickerRect.height;
 
 	const int localX = static_cast<int>(
@@ -95,11 +97,7 @@ void ColorPicker::select(float x, float y) {
 	};
 }
 
-void ColorPicker::pick(float x, float y) {
-    select(x, y);
-    drawSelection();
-}
-
+// 選択位置を示す円の描画を更新
 void ColorPicker::drawSelection() const {
 	// 色画像内の位置を、画面上の位置へ戻す
 	const float localX = selection.x * pickerRect.width / SIZE;
@@ -131,6 +129,15 @@ ofColor ColorPicker::getColor() const {
 	return pickedColor;
 }
 
+// 外部からの色更委
+void ColorPicker::setColor(const ofColor& color) {
+    pickedColor = color;
+    hue = color.getHue() / 255.0f;
+    selection = {color.getSaturation(), 255.0f - color.getBrightness()};
+    updateTexture();
+}
+
+// カラーピッカーを非表示にした時に誤反応しないように登録のオンオフを切り替えられるようにする
 void ColorPicker::setEnabled(bool enabled) {
 	if (enabled) {
 		hue.registerMouseEvents();
@@ -139,14 +146,7 @@ void ColorPicker::setEnabled(bool enabled) {
 	}
 }
 
-// 選択色を外部から設定するときは、Hueと選択マーカーもRGBから求め直す。
-void ColorPicker::setColor(const ofColor& color) {
-    pickedColor = color;
-    hue = color.getHue() / 255.0f;
-    selection = {color.getSaturation(), 255.0f - color.getBrightness()};
-    updateTexture();
-}
-// 同じ彩度・明度の位置に留まったまま、Hueの変更だけで選択色を更新する。
+// 色相が変わったときだけ見た目を更新
 void ColorPicker::update() {
     if (static_cast<float>(hue) != lastHue) {
         updateTexture();

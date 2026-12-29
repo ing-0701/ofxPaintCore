@@ -6,10 +6,10 @@ namespace paintcore {
 Layer::Layer(
 	int layerId,
 	const std::string & layerName,
-	const PaintSettings & settings)
+	const PaintSettings & paintSettings)
 	: id(layerId)
 	, name(layerName) {
-	canvas.allocate(settings.makeFboSettings());
+	canvas.allocate(paintSettings.makeFboSettings());
 
 	canvas.begin();
 	ofClear(0, 0, 0, 0);

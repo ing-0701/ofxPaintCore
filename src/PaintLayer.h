@@ -23,7 +23,7 @@ public:
 	Layer(
 		int layerId,
 		const std::string & layerName,
-		const PaintSettings & settings);
+		const PaintSettings & paintSettings);
 };
 
 }

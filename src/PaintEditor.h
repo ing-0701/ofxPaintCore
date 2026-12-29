@@ -12,26 +12,31 @@
 
 namespace paintcoreui {
 
-// アプリから渡す標準UIの配置。位置はウィンドウ座標、サイズの2成分は幅・高さの順。
+// アプリから渡す標準UIの配置
+// 位置はウィンドウ座標、サイズの2成分は幅・高さの順
 struct PaintEditorLayout {
-	// ブラシ色、Brushパネル、背景ボタンの起点はそれぞれ独立に指定する。
+
+	// カラーピッカー、Brushパネル、背景ボタンの起点はそれぞれ独立に指定する。
 	glm::vec2 colorPickerPosition { 0.0f, 0.0f };
 	glm::vec2 brushPanelPosition { 0.0f, 0.0f };
 	glm::vec2 backgroundButtonPosition { 0.0f, 0.0f };
 
-	// レイヤー欄全体の左上。
-	// この位置に追加ボタン、その下に削除ボタンと一覧を配置する。
+	// レイヤー欄全体の左上
+	// この位置に追加ボタン、その下に削除ボタンと一覧を配置する
 	glm::vec2 layerAreaPosition { 0.0f, 0.0f };
 	int visibleLayerRows = 5;
-	// Backgroundボタンの幅。背景ピッカーの寸法を省略したときの基準にも使う。
+
+	// Backgroundボタンの幅
+	// 背景ピッカーの寸法を省略したときの基準にも使う
 	float backgroundWidth = 100.0f;
 
-	// 色を選ぶ四角形と、その下のHueスライダーの表示寸法は個別に指定できる。
+	// 色を選ぶ四角形と、その下のHueスライダーの表示寸法は個別に指定できる
 	glm::vec2 brushPickerSize { 256.0f, 256.0f };
 	glm::vec2 brushHueSize { 256.0f, 30.0f };
 
-	// パネル全体の幅。各ボタンやスライダーの幅はこの値を上限にする。
+	// パネル全体の幅。各ボタンやスライダーの幅はこの値を上限にする
 	float brushPanelWidth = 256.0f;
+
 	glm::vec2 penToggleSize { 256.0f, 18.0f };
 	glm::vec2 penSizeSliderSize { 256.0f, 30.0f };
 	glm::vec2 penAlphaSliderSize { 256.0f, 30.0f };
@@ -42,18 +47,19 @@ struct PaintEditorLayout {
 	glm::vec2 clearButtonSize { 256.0f, 18.0f };
 
 	float backgroundButtonHeight = 30.0f;
+
 	// 0の成分は既存のbackgroundWidthを使う。
 	glm::vec2 backgroundPickerSize { 0.0f, 0.0f };
 	glm::vec2 backgroundHueSize { 0.0f, 30.0f };
 
 	glm::vec2 addLayerButtonSize { 256.0f, 30.0f };
 	glm::vec2 deleteLayerButtonSize { 256.0f, 30.0f };
-	// レイヤー一覧の一行の幅と高さ。行中のON/OFFボタンはこの矩形内に収まる寸法を使う。
+
+	// レイヤー一覧の一行の幅と高さ
+	// 行中のON/OFFボタンはこの矩形内に収まる寸法を使う
 	glm::vec2 layerRowSize { 256.0f, 24.0f };
 	glm::vec2 layerVisibilityButtonSize { 44.0f, 20.0f };
 
-	// スライダーを使うアプリだけ有効にする。
-	bool showLayerOpacity = false;
 	glm::vec2 layerOpacitySliderSize { 256.0f, 24.0f };
 
 	bool showLayerPanel = true;
@@ -63,30 +69,31 @@ struct PaintEditorLayout {
 	float minimumBrushAlpha = 0.0f;
 	float maximumBrushAlpha = 1.0f;
 
-	// レイヤーのボタンや不透明度スライダーを積み上げた後の一覧の開始位置。余白は各段の後ろに4px。
+	// レイヤーのボタンや不透明度スライダーを積み上げた後の一覧の開始位置
+	// 余白は各段の後ろに4px
 	float layerListTop() const {
 		return layerAreaPosition.y
 			+ addLayerButtonSize.y + 4.0f
 			+ deleteLayerButtonSize.y + 4.0f
-			+ (showLayerOpacity ? layerOpacitySliderSize.y + 4.0f : 0.0f);
+			+ layerOpacitySliderSize.y + 4.0f;
 	}
 
-	// 表示行数と行高から、別のUIを下へ置くときの基準位置を返す。
+	// 表示行数と行高から、別のUIを下へ置くときの基準位置を返す
 	float layerAreaBottom() const {
 		return layerListTop() + layerRowSize.y * std::max(1, visibleLayerRows);
 	}
 };
 
-// ofxPanelのイベントと描画機能を使いながら、各子要素の指定寸法を保つ。
+// ofxPanelのイベントと描画機能を使いながら、各子要素の指定寸法を保つ
 class SizedBrushPanel : public ofxPanel {
 public:
-	// 同じUI部品を再登録する前に、パネル内の参照とそれに対応する寸法をクリアする。
+	// 同じUI部品を再登録する前に、パネル内の参照とそれに対応する寸法をクリアする
 	void clearSizedControls() {
 		ofxPanel::clear();
 		controlSizes.clear();
 	}
 
-	// 登録順を保ち、ofxGuiの要素と寸法が同じ添字で対応するようにする。
+	// 登録順を保ち、ofxGuiの要素と寸法が同じ添字で対応するようにする
 	void addSized(ofxBaseGui & control, glm::vec2 size) {
 		controlSizes.push_back(size);
 		ofxPanel::add(&control);
@@ -97,9 +104,8 @@ public:
 		sizeChangedCB();
 	}
 
-	// パネルをドラッグした場合も、子要素を新しい位置に合わせて並べ直す。
-	// ↑このコメントは誤りです
-	// Brushパネルのヘッダーは無効なのでドラッグ移動はできない。座標をコードから変更したときに子要素を並べ直す。
+	// Brushパネルのヘッダーは無効なのでドラッグ移動はできない
+	// 座標をコードから変更したときに子要素を並べ直す
 	void setPosition(float x, float y) override {
 		b.setPosition(x, y);
 		sizeChangedCB();
@@ -115,7 +121,7 @@ public:
 		}
 		placingControls = true;
 
-		// ヘッダーの高さを足さず、パネル上端から部品を並べる。
+		// ヘッダーの高さを足さず、パネル上端から部品を並べる
 		float y = b.y;
 		for (std::size_t i = 0; i < collection.size(); ++i) {
 			const auto size = controlSizes[i];
@@ -131,35 +137,44 @@ public:
 	}
 
 private:
-	// ofxGuiが内部で幅をそろえても、指定されたサイズを再適用できるよう保存する。
+	// ofxGuiが内部で幅をそろえても、指定されたサイズを再適用できるよう保存する
 	std::vector<glm::vec2> controlSizes;
 	bool placingControls = false;
 };
 
-// PaintSessionの処理を標準UIに接続し、入力を色選択、レイヤー操作、キャンバス描画に振り分ける。
+// 入力を色選択、レイヤー操作、キャンバス描画に振り分ける
+// PaintSessionの処理を標準UIに接続する
 class PaintEditor {
+
 private:
+	// PaintSessionを所有するスマートポインタ
+	// アプリ側でPaintSessionの派生クラスを用意する場合に不要なオブジェクトを作ってしまわないように
+	// スマートポインタを採用
 	std::unique_ptr<paintcore::PaintSession> ownedPaint;
 
 public:
+	// PaintSessionの実態への参照
+	// ownedPaintか、アプリ側で用意したPaintSessionの派生クラスを渡して使う
 	paintcore::PaintSession & paint;
 
-	explicit PaintEditor(const paintcore::PaintSettings & settings = {})
-		: ownedPaint(std::make_unique<paintcore::PaintSession>(settings))
+	// ownedPointを使う場合のコンストラクタ
+	explicit PaintEditor(const paintcore::PaintSettings & paintSettings = {})
+		: ownedPaint(std::make_unique<paintcore::PaintSession>(paintSettings))
 		, paint(*ownedPaint) {
 	}
 
-	// 呼び出し側で初期化済みのセッションを使用する。
-	// セッションは、このエディターより長く生存させる。
+	// 呼び出し側で初期化済みのセッション(PaintSessionの派生クラス)を使う場合のコンストラクタ
 	explicit PaintEditor(paintcore::PaintSession & session)
 		: paint(session) {
 	}
 
+	// コピーコンストラクタの禁止
 	PaintEditor(const PaintEditor &) = delete;
+	// コピー代入演算子の禁止
 	PaintEditor & operator=(const PaintEditor &) = delete;
 
-	// setup()の後に呼ぶ。
-	// sizeの単位は従来どおりで、直径はsize * 50px。
+	// setup()の後に呼ぶ
+	// sizeの単位は従来どおりで、直径はsize * 50px
 	void setBrushSizeRange(
 		float initialSize,
 		float minimumSize,
@@ -170,7 +185,7 @@ public:
 		brushControls.penSize = ofClamp(initialSize, minimumSize, maximumSize);
 	}
 
-	// 配置を受け取らない場合はキャンバスの右側を起点に標準配置を組み立てる。
+	// 配置を受け取らない場合はキャンバスの右側を起点に標準配置を組み立てる
 	void setup() {
 		const float x = paint.getCanvasWidth() + 8.0f;
 
@@ -246,6 +261,7 @@ public:
 			layout.brushPanelPosition.x,
 			layout.brushPanelPosition.y,
 			layout.brushPanelWidth,
+			30.0f,
 			initialBrush,
 			layout.minimumBrushSize,
 			layout.maximumBrushSize,
@@ -259,7 +275,6 @@ public:
 		rebuildBrushPanel();
 
 		if (layout.showLayerPanel) {
-			// レイヤー操作ボタンはBrushパネルへ追加しない。
 			const float layerX = layout.layerAreaPosition.x;
 			const float layerY = layout.layerAreaPosition.y;
 
@@ -271,12 +286,10 @@ public:
 			remove.setSize(layout.deleteLayerButtonSize.x, layout.deleteLayerButtonSize.y);
 			remove.setPosition(layerX, add.getShape().getBottom() + 4.0f);
 
-			if (layout.showLayerOpacity) {
-				layerOpacitySlider.setup("Layer opacity", 1.0f, 0.0f, 1.0f,
-					layout.layerOpacitySliderSize.x, layout.layerOpacitySliderSize.y);
-				layerOpacitySlider.setPosition(layerX, remove.getShape().getBottom() + 4.0f);
-				layerOpacitySlider.addListener(this, &PaintEditor::onLayerOpacityChanged);
-			}
+			layerOpacitySlider.setup("Layer opacity", 1.0f, 0.0f, 1.0f,
+				layout.layerOpacitySliderSize.x, layout.layerOpacitySliderSize.y);
+			layerOpacitySlider.setPosition(layerX, remove.getShape().getBottom() + 4.0f);
+			layerOpacitySlider.addListener(this, &PaintEditor::onLayerOpacityChanged);
 
 			layerList.setup(layerX, layout.layerListTop(), layout.layerRowSize.x, layout.layerRowSize.y, visibleRows);
 		}
@@ -294,10 +307,11 @@ public:
 
 		ready = true;
 	}
-	// 登録したコールバックを明示的に解除して、破棄後にこのエディターが呼ばれないようにする。
+
+	// 登録したコールバックを明示的に解除して、破棄後にこのエディターが呼ばれないようにする
 	~PaintEditor() {
 		if (!ready) return;
-		if (layout.showLayerPanel && layout.showLayerOpacity) {
+		if (layout.showLayerPanel) {
 			layerOpacitySlider.removeListener(this, &PaintEditor::onLayerOpacityChanged);
 		}
 		clear.removeListener(this, &PaintEditor::onClear);
@@ -309,7 +323,8 @@ public:
 		undo.removeListener(this, &PaintEditor::onUndo);
 		redo.removeListener(this, &PaintEditor::onRedo);
 	}
-	// ブラシモードと色を更新してキャンバスを描き、その後にウィジェットとレイヤー一覧を重ねる。
+
+	// ブラシモードと色を更新してキャンバスを描き、その後にUI全般を重ねる
 	void draw() {
 		updateUi();
 		paint.draw();
@@ -321,7 +336,7 @@ public:
 			rebuildBrushPanel();
 		}
 
-		// 色相が変わったときは、選択中の彩度と明度を使ってブラシ色を更新する。
+		// 色相が変わったときは、選択中の彩度と明度を使ってブラシ色を更新する
 		picker.update();
 		backgroundPicker.update();
 		paint.setBackground(backgroundPicker.getColor());
@@ -354,10 +369,8 @@ public:
 			add.draw();
 			remove.draw();
 
-			if (layout.showLayerOpacity) {
-				syncLayerOpacitySlider();
-				layerOpacitySlider.draw();
-			}
+			syncLayerOpacitySlider();
+			layerOpacitySlider.draw();
 		}
 
 		ofPopStyle();
@@ -367,18 +380,19 @@ public:
 		const auto & layers = paint.engine.getLayers();
 		const int layerCount = static_cast<int>(layers.size());
 
-		// 削除やUndo／Redoによって枚数が変わっても、表示位置を有効範囲に収める。
+		// 削除やUndo／Redoによって枚数が変わっても、表示位置を有効範囲に収める
 		layerList.clampScroll(layerCount);
 
 		ofPushStyle();
 		ofFill();
 
-		// 行がない部分も含めた一覧の背景。
+		// 行がない部分も含めた一覧の背景
 		ofSetColor(40);
 		ofDrawRectangle(layerList.bounds());
 
 		for (int i = 0; i < visibleRows; ++i) {
-			// 画面に見えている行番号を、スクロール位置を足してレイヤー配列の添字へ変換する。
+
+			// 画面に見えている行番号を、スクロール位置を足してレイヤー配列の添字へ変換する
 			const int index = layerList.firstVisibleIndex() + i;
 			if (index >= layerCount) {
 				break;
@@ -392,7 +406,7 @@ public:
 				selected ? ofColor(70, 120, 180) : ofColor(60));
 			ofDrawRectangle(rect);
 
-			// 非表示レイヤーは名前を少し暗くする。
+			// 非表示レイヤーは名前を少し暗くする
 			ofSetColor(layer.visible ? 255 : 150);
 			ofDrawBitmapString(
 				layer.name,
@@ -415,6 +429,7 @@ public:
 
 		ofPopStyle();
 	}
+
 	// 押下先で操作を決める。カラーピッカーやレイヤー操作欄のクリックを、新しい筆跡として扱わない。
 	void mousePressed(int x, int y, int button) {
 		if (button != OF_MOUSE_BUTTON_LEFT || paint.isDrawing()) return;
@@ -492,6 +507,7 @@ public:
 		paint.pointerPressed(
 			glm::vec2(static_cast<float>(x), static_cast<float>(y)));
 	}
+
 	// 押下時に始まった操作を継続する。ピッカーの場合は矩形外までドラッグしても座標を色の範囲へ丸める。
 	void mouseDragged(int x, int y, int button) {
 		if (button != OF_MOUSE_BUTTON_LEFT) {
@@ -511,6 +527,7 @@ public:
 				glm::vec2(static_cast<float>(x), static_cast<float>(y)));
 		}
 	}
+
 	// レイヤー並べ替えの確定と筆跡の確定を分ける。色選択はここでドラッグ状態を解除する。
 	void mouseReleased(int x, int y, int button) {
 		if (button != OF_MOUSE_BUTTON_LEFT) {
@@ -539,6 +556,7 @@ public:
 
 		paint.pointerReleased();
 	}
+
 	// カーソルが一覧の範囲にあるときだけレイヤーをスクロールする。
 	void mouseScrolled(float amount) {
 		if (!layout.showLayerPanel || paint.isDrawing() || draggingLayer) {
@@ -554,6 +572,7 @@ public:
 			amount,
 			static_cast<int>(paint.engine.getLayers().size()));
 	}
+
 	// Ctrl+ZをUndo、Ctrl+Shift+ZをRedoとしてPaintSessionの操作へ渡す。
 	void keyPressed(int key) {
 		if (!ofGetKeyPressed(OF_KEY_CONTROL)) {
@@ -654,8 +673,7 @@ private:
 			&& (add.getShape().inside(x, y)
 				|| remove.getShape().inside(x, y)
 				|| layerList.bounds().inside(x, y)
-				|| (layout.showLayerOpacity
-					&& layerOpacitySlider.getShape().inside(x, y)))) {
+				|| layerOpacitySlider.getShape().inside(x, y))) {
 			return true;
 		}
 
