@@ -129,7 +129,7 @@ ofColor ColorPicker::getColor() const {
 	return pickedColor;
 }
 
-// 外部からの色更委
+// 外部からの色更新
 void ColorPicker::setColor(const ofColor& color) {
     pickedColor = color;
     hue = color.getHue() / 255.0f;

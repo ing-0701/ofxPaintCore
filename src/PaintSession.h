@@ -70,7 +70,6 @@ public:
 	// コンストラクタで初期設定paintSettingを受け取る
 	explicit PaintSession(
 		const paintcore::PaintSettings & paintSettings = paintcore::PaintSettings {});
-	PaintSession(int mainWidth, int mainHeight);
 
 	// 最初のレイヤー、レイヤー拡張、履歴用のGPU画像を初期化して、初期選択を確定する
 	// LayerExtensionを継承したクラスのオブジェクト、initialExtensionを受け取る
