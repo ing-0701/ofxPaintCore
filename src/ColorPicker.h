@@ -22,7 +22,7 @@ public:
 	void drawSelection() const;
 
 	ofColor getColor() const;
-	// 外部からの色更委
+	// 外部からの色更新
 	void setColor(const ofColor & color);
 
 	// カラーピッカーを非表示にした時に誤反応しないように登録のオンオフを切り替えられるようにする
