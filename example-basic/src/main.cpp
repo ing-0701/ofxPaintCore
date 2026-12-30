@@ -1,6 +1,16 @@
 #include "ofApp.h"
-// 標準UIのサンプルを起動する。ウィンドウを用意してから、PaintEditorを持つアプリを実行する。
+#include "ofMain.h"
+
+//========================================================================
 int main() {
-    ofSetupOpenGL(1360, 850, OF_WINDOW);
-    ofRunApp(std::make_shared<BasicPaintApp>());
+
+	//Use ofGLFWWindowSettings for more options like multi-monitor fullscreen
+	ofGLWindowSettings settings;
+	settings.setSize(1360, 640);
+	settings.windowMode = OF_WINDOW; //can also be OF_FULLSCREEN
+
+	auto window = ofCreateWindow(settings);
+
+	ofRunApp(window, std::make_shared<ofApp>());
+	ofRunMainLoop();
 }

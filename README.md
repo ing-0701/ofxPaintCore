@@ -1,141 +1,188 @@
 # ofxPaintCore
 
-openFrameworksで複数のペイントアプリを作るための共通基盤です。通常の利用では `PaintSession` がレイヤー、描画途中の状態、Undo/Redoをまとめて扱います。標準のWindows UIも必要なら `paintcoreui::PaintEditor` を使用できます。
+![標準UIの実行画面](./images/default-ui.png)
 
-## 最小の接続
+openFrameworksでペイントソフトを作るためのアドオンです。  <br>
+自作ペイントソフトの開発と、イラストを入力とする研究用アプリケーションの開発において、共通する描画処理やUIを再利用するために開発しました。
 
-```cpp
-#include "PaintSession.h"
+`PaintEditor` のオブジェクトを作成し、openFrameworksの各イベント関数から対応するメソッドを呼び出すだけで、ブラシ・レイヤー・Undo/Redoなどの基本機能を備えたペイントソフトを作成できます。
 
-paintcore::PaintSession paint;
+描画機能とUIを分離しているため、標準UIの配置を変えたり、独自のUIから描画機能だけを使ったりできます。ブラシの形状やレイヤーごとの描画処理も変更できます。
 
-void ofApp::setup() {
-    ofLogToConsole();
-    paint.setup();
-}
-void ofApp::draw() { paint.draw(); }
-void ofApp::mousePressed(int x, int y, int button) {
-    if (button == OF_MOUSE_BUTTON_LEFT) paint.pointerPressed({x, y});
-}
-void ofApp::mouseDragged(int x, int y, int button) {
-    if (button == OF_MOUSE_BUTTON_LEFT) paint.pointerDragged({x, y});
-}
-void ofApp::mouseReleased(int, int, int button) {
-    if (button == OF_MOUSE_BUTTON_LEFT) paint.pointerReleased();
-}
-```
+## 基本的な使い方
 
-`paint` はofAppのメンバにできます。GPU上の画像はコンストラクタでは確保せず、OpenGLコンテキストの作成後に呼ばれる `setup()` で準備します。標準UI付きの接続例は `example-basic/src/ofApp.h` にあります。
+1. 本リポジトリをopenFrameworksの `addons/ofxPaintCore` に配置します。
+2. Project Generatorで `ofxPaintCore` と `ofxGui` を追加してプロジェクトを生成します。
+3. `ofApp` に `PaintEditor` のオブジェクトを作成し、各イベント関数から対応するメソッドを呼び出します。
 
-既定値は800×600、RGBA32F、履歴20件、スタンプ間隔3px、途中保存10点です。変更する項目だけ設定できます。
+具体的な実装については、[サンプルプロジェクト](./example-basic)をご覧ください。
 
-```cpp
-paintcore::PaintSettings settings;
-settings.width = 1024;
-settings.height = 768;
-settings.historyCapacity = 10;
-paintcore::PaintSession paint(settings);
-// OpenGL初期化後に paint.setup();
-```
+**動作確認環境**
 
-履歴件数は画像メモリ使用量にも影響します。RGBA32Fの800×600画像1枚は約7.68MBです。既定では履歴20枚のほかに、交換用1枚、ストローク用2枚、各レイヤーの画像があります。不透明度が0と1の間のレイヤーを初めて合成するときは、使い回し用の中間FBOも1枚確保します。削除履歴が保持するレイヤーやアプリ独自の画像は別途必要です。GPUメモリの総量を自動制限する機能はありません。
+- Windows 11
+- openFrameworks v0.12.1
+- Visual Studio 2022
 
-## 主な窓口
+## 標準UI
 
-| 操作 | API |
-|---|---|
-| ブラシ設定 | `setBrushSettings(settings)` |
-| 描画開始・継続・確定 | `pointerPressed(p)` / `pointerDragged(p)` / `pointerReleased()` |
-| レイヤー追加・選択・削除 | `addLayer()` / `selectLayer(id)` / `deleteLayer(id)` |
-| レイヤー表示切り替え | `setLayerVisible(id, visible)` |
-| レイヤー不透明度 | `setLayerOpacity(id, opacity)`。値は0〜1 |
-| 並べ替え | `moveLayer(id, index)`。indexは移動後の位置 |
-| 履歴 | `undo()` / `redo()` / `canUndo()` / `canRedo()` |
-| 選択中レイヤーを空にする | `deleteAll()` |
-| 背景と表示 | `setBackground(color)` / `draw()` |
+| 機能 | 操作 |
+| --- | --- |
+| ペン・消しゴム | Pen のオン／オフで切り替え、太さと不透明度をそれぞれ調整 |
+| 色 | カラーピッカーで描画色を選択。Background で背景色を変更 |
+| レイヤー | 追加・削除・選択、ドラッグでの並べ替え、表示切り替え、不透明度の調整 |
+| クリア | 選択中のレイヤーの描画内容を消去 |
+| Undo / Redo | ボタンまたは `Ctrl+Z` / `Ctrl+Shift+Z` |
 
-初期レイヤーは1枚です。追加位置は選択中レイヤーの直前で、新規レイヤーが選択されます。配列の先頭が画面の手前です。最後の1枚は削除しません。描画中のUndo・Redo、レイヤー切替、追加、削除は受け付けません。
+履歴に残るのは、ストローク、クリア、レイヤーの追加・削除です。並べ替えや不透明度の変更は標準では履歴に残りません。
 
-ペンと消しゴムは、押下時に編集前のレイヤー画像を履歴に保存し、リリース時に描画結果を確定します。1ストロークにつき履歴は1件です。全消去とレイヤーの追加・削除は変更直前に履歴を登録します。アプリ独自の操作は成功後に `recordAction()` で登録します。
+## レイアウトの変更
 
-新しい履歴を登録した時点でRedo履歴は破棄されます。履歴を直接扱う場合は、従来の `prepareHistory()` を `pushHistory()` に置き換え、`finishHistory()` の呼び出しを削除してください。
+`PaintEditorLayout` の各メンバ変数を設定し、`PaintEditor` の `setup()` に引数として渡すことで、標準UIのレイアウトを変更できます。
 
-`pointerReleased()` はリリース位置を受け取りません。最後のドラッグまでに届いた点でプレビューを更新して確定します。描画が始まってから `draw()` が一度も呼ばれていなくても確定できます。ブラシ設定は描画開始時に固定されます。
+**変更できる項目**
+- カラーピッカー・ブラシパネル・背景色変更ボタン・レイヤーパネルの配置
+- 各ボタン・スライダー・カラーピッカーのサイズ
+- レイヤー一覧の表示行数と各行のサイズ
+- レイヤーパネル全体の表示・非表示
 
-`PaintEngine`、`Brush`、`StrokeSampler`、`CanvasRenderer` は個別にも利用できます。ただし、`PaintSession::engine` を直接変更すると、選択ID・履歴・拡張オブジェクトの管理を迂回します。通常の編集は上表のAPIを使ってください。
+**変更できない項目**
+- 各パネル内の部品の並び順や個別の配置
+- 各部品の個別の表示・非表示
+- キャンバス自体の配置
+- 初期化後のレイアウト変更
 
-## アプリ独自の描画
-
-`Layer` 自身はフィルターを所有しません。`PaintSession` がレイヤーIDと `LayerExtension` を対応させます。アプリは必要なら `LayerExtension` を継承し、画像の変化を受け取る `markDirty()` と表示を行う `draw(source, time)` を実装します。
-
-```cpp
-int id = paint.addLayer(std::make_unique<MyLayerExtension>());
-```
-
-レイヤーを削除すると、レイヤーと拡張オブジェクトの両方を履歴が所有します。Undoでは同じオブジェクトを戻します。独自パラメータやキャッシュの所有権をアプリ側で再構成する必要はありません。
-
-レイヤーは表示状態と不透明度を保持します。表示がオフのレイヤーは合成から外れます。不透明度は合成時に適用し、レイヤーの元画像は保持します。レイヤーごとの表示位置やズーム・パンはアプリ側の担当です。`PaintEditor` の標準表示は画面左上を原点とした等倍表示で、マウス座標をキャンバス座標として扱います。
-
-## ブラシの差し替え
-
-通常の円ブラシは従来と同じ経路です。`size` の単位は半径そのものではなく、半径 = `size * 25` pxです。
-
-`paint.engine.brush.setStamp(callback)` は中心と半径を受け取る従来の差し替えです。`setDetailedStamp(callback)` は `StampInfo` を受け取ります。`strokeId` と `index` の組で、同じストローク内で同じ座標に重なったスタンプも区別できます。`position`、`radius`、`angleDegrees` も渡されます。
-
-角度はストロークIDとスタンプ番号から決まるため、プレビューの再描画や途中保存で変わりません。コールバックは同じスタンプに何度も呼ばれる場合があります。外部に配置情報を蓄積するならIDの組で重複を除いてください。
-
-画像ブラシは `setImageStamp(std::shared_ptr<ofImage>)` で設定します。画像は透過PNGなどの通常の非乗算済みアルファを想定します。縦横比を保持し、幅をブラシの直径に合わせて描画します。高さは元画像の縦横比から計算します。画像の寿命はshared_ptrで保持します。FBOから取得した乗算済み画像をそのまま同じ画像ブラシへ渡す用途とは区別してください。
-
-## 標準UIと導入
-
-`PaintEditor` はofxGuiを使う任意のUIです。ブラシ色、背景色、ペン／消しゴムの切り替え、サイズ・不透明度、Undo/Redo、選択レイヤーのクリア、レイヤーの追加・削除・選択・並べ替えを提供します。
-
-Brushパネルは常にヘッダーなしで、指定位置の先頭にペン／消しゴム切り替えを配置します。その下には選択中のモードのサイズ・不透明度スライダーを表示し、ペンと消しゴムの設定値は独立して保持します。非表示側のスライダーにはマウス入力を渡しません。パネル全体の幅は `brushPanelWidth` で指定します。各部品には個別に幅と高さを指定でき、幅はパネル内に収まるように調整されます。
-
-ブラシ用と背景用のカラーピッカーは、色相を動かすと現在の彩度・明度を保ったまま選択色を更新します。ブラシ色は次のストロークから使います。
-
-標準のレイヤー追加・削除ボタンはBrushパネルから独立し、一覧の上に表示します。独自の一覧を使う場合は `layout.showLayerPanel = false` で標準のレイヤーパネルとその入力処理を無効にできます。
-
-レイヤー一覧はスクロールとドラッグ並べ替えに対応します。Ctrl+ZでUndo、Ctrl+Shift+ZでRedoを実行します。並べ替え・背景色・ブラシ設定の変更は、標準では履歴に記録しません。
-
-各レイヤーの初期状態は表示です。行の右端のON／OFFボタンで表示を切り替えます。ボタン操作は選択レイヤーを変更せず、並べ替えも開始しません。非表示でも画像は保持しますが、キャンバス表示と `drawCanvas()` による合成からは除外します。合成画像から生成する3D形状へ反映するには、アプリ側で再生成してください。
-
-非表示レイヤーへのペン・消しゴム描画は開始しません。表示切り替えと不透明度変更は描画中には行えず、操作自体はUndo／Redoへ記録しません。レイヤーを削除してUndoすると、削除時の表示状態と不透明度も復元されます。
-
-標準のレイヤーパネルには、選択中のレイヤーの不透明度を調整するスライダーが常に表示されます。不透明度0は合成を省く指定です。表示状態がONであれば、不透明度0でも描画できます。
-
-引数なしの `setup()` は標準配置で初期化します。アプリから配置を指定する場合は、4つの位置を設定した `PaintEditorLayout` を `setup(layout)` に渡します。次は800×600キャンバスで、右側のレイヤー一覧を8行表示し、その下にBackgroundを配置する例です。
+以下は、ブラシスライダーの高さを変更し、レイヤー一覧の表示行数を10行に増やし、背景色変更ボタンをレイヤーパネルの下に配置する例です。
 
 ```cpp
 paintcoreui::PaintEditorLayout layout;
-layout.colorPickerPosition = { 808.0f, 20.0f };
-layout.brushPanelPosition = { 808.0f, 324.0f };
-layout.layerAreaPosition = { 1080.0f, 20.0f };
-layout.visibleLayerRows = 8;
-layout.backgroundWidth = 256.0f;
+
+// 各UIの左上の座標を指定
+layout.colorPickerPosition = { 808, 20 };
+layout.brushPanelPosition = { 808, 324 };
+layout.layerAreaPosition = { 1080, 20 };
+
+// ペンの太さ・不透明度スライダーのサイズを変更
+layout.penSizeSliderSize = { 256, 40 };
+layout.penAlphaSliderSize = { 256, 40 };
+
+// レイヤー一覧の表示行数と各行のサイズを変更
+layout.visibleLayerRows = 10;
+layout.layerRowSize = { 256, 32 };
+
+// 背景色変更ボタンをレイヤーパネルの16px下に配置
 layout.backgroundButtonPosition = {
     layout.layerAreaPosition.x,
-    layout.layerAreaBottom() + 16.0f
+    layout.layerAreaBottom() + 16
 };
+
 editor.setup(layout);
 ```
 
-各座標は画面上の左上位置です。`layerAreaPosition` を起点に、追加ボタン、削除ボタン、不透明度スライダー、一覧を上から順に配置します。`layerListTop()` は一覧の上端、`layerAreaBottom()` は下端を返します。行の既定サイズは幅256px、高さ24pxです。`visibleLayerRows` の既定値は5で、1未満の指定は1に補正します。表示行数に収まらないレイヤーはスクロールして表示できます。
+![標準UIの実行画面](./images/custom-layout.png)
 
-`backgroundWidth` の既定値は100pxで、1px未満の指定は1pxに補正します。この値はBackgroundボタンの幅と、`backgroundPickerSize` の寸法を省略したときの基準に使います。背景色ピッカーはボタンの下端から4px下に開き、その下にHueスライダーを表示します。閉じている間は背景色ピッカーの入力を無効にします。
+## 初期設定の変更
 
-配置指定は初期化時に行います。UI同士やキャンバスと重ならず、ウィンドウ内に収まる座標をアプリ側で設定してください。
+`PaintSettings` の各メンバ変数を設定し、`PaintEditor` のコンストラクタに引数として渡すことで、キャンバスや履歴に関する初期設定を変更できます。
 
-`PaintEditor` は自分でセッションを初期化するほか、アプリが持つ `PaintSession` をコンストラクタで受け取れます。既存のセッションを渡す場合は、セッションをEditorより先に用意し、OpenGLの初期化後にセッションの `setup()`、続いてEditorの `setup()` を呼びます。
+**変更できる項目**
 
-`editor.draw()` は `updateUi()`、`paint.draw()`、`drawUi()` を順に呼びます。キャンバスの描画順をアプリ側で決める場合は、`updateUi()` でブラシモードや色を反映し、キャンバスを描画してから `drawUi()` で標準UIを描けます。
+| 設定項目 | 初期値 | 内容 |
+|---|---|---|
+| `width` | `800` | キャンバスの横幅（px） |
+| `height` | `600` | キャンバスの縦幅（px） |
+| `initialBackground` | `ofColor::white` | キャンバスの初期背景色 |
+| `internalFormat` | `GL_RGBA32F` | キャンバスや履歴画像の内部フォーマット |
+| `historyCapacity` | `20` | 保持する履歴の最大件数 |
+| `strokeChunkSize` | `10` | ストロークの途中保存の基準となるスタンプ数 |
 
-マウスとキーのイベントは `PaintEditor` へ転送します。スクロールもアプリ側で右側領域などに制限せず `editor.mouseScrolled(scrollY)` へ転送し、一覧領域の判定は `PaintEditor` に任せます。保存ボタンや独自フィルターの設定パネルは付属しません。
+指定しなかった項目には初期値が使用されます。
 
-共通基盤はoFに依存します。React、GlowingDrawingのGlowFilter、FastAPI、録画・QRコードには依存しません。`addon_config.mk` のofxGui依存は付属ColorPickerと標準UIのためです。
+以下は、キャンバスサイズを1024×768px、背景色を黒、履歴の最大件数を30件に変更する例です。
 
-通常のoFプロジェクトでは、oFの `addons/ofxPaintCore` にこのリポジトリを置き、Project GeneratorでofxPaintCoreを追加します。`example-basic` はその配置で生成するためのソース例です。GlowingDrawingではアプリ内のサブモジュールを使うため、`addons.make` に `addons/ofxPaintCore` と書き、VSのプロジェクトにもこのローカルパスを登録しています。
+```cpp
+// ofApp.h のクラス内に記述
+static paintcore::PaintSettings makePaintSettings() {
+    paintcore::PaintSettings settings;
+    settings.width = 1024;
+    settings.height = 768;
+    settings.initialBackground = ofColor::black;
+    settings.historyCapacity = 30;
+    return settings;
+}
 
-WebのRGBA32F描画には対応したWebGL2コンテキストと拡張の有効化が必要です。GlowingDrawingでは既存の `main.cpp` が確認しています。新しいWebアプリでも、コンテキスト作成後・`setup()` 前に同じ対応が必要です。
+paintcoreui::PaintEditor editor{makePaintSettings()};
+```
 
-アドオンの改善を他アプリへ反映する場合は、アドオン側をコミットして配布し、各アプリのサブモジュール参照を更新して再ビルドします。すでにビルド済みの別アプリが自動で更新される仕組みではありません。
+**注意事項**
+
+- キャンバスの幅・高さ・履歴の最大件数には1以上の整数を指定してください。
+- キャンバスの解像度や履歴の最大件数を増やすと、GPUメモリの使用量も増加します。
+- 標準UIはキャンバスの右端を基準に自動配置されます。キャンバスサイズを変更する場合は、UIが収まるようにウィンドウサイズも調整してください。<br>独自のレイアウトを指定する場合は、キャンバスとの重なりにも注意してください。
+- `strokeChunkSize` は、描画中のストロークを何個のスタンプごとに途中保存するかを指定します。<br>値が大きすぎるとプレビュー更新時の再描画量が増え、小さすぎると画像のコピーが頻繁に発生するため、いずれも描画負荷が増加する可能性があります。
+- ストロークの途中保存の頻度にかかわらず、1ストロークにつき履歴は1件です。
+
+## ブラシの差し替え
+
+ブラシは線に沿って小さな図形や画像を繰り返し描画します。この1回分の描画をスタンプと呼びます。
+
+図形や任意の画像を使って、スタンプの描画処理を独自に実装することができます。
+
+- `setImageStamp()`：指定した画像をスタンプとして使用します。
+- `setStamp()`：中心座標と半径を受け取る描画関数を指定します。
+- `setDetailedStamp()`：上記に加え、回転角度・ストロークID・スタンプ番号を利用した描画処理を指定できます。
+
+## 独自のUIを使う
+
+標準UIが不要な場合は、描画と履歴を管理する [PaintSession](./src/PaintSession.h) を直接使えます。`PaintEditor` を使う場合も、`editor.paint` から同じ機能にアクセスできます。
+
+| 操作 | 主なメソッド |
+| --- | --- |
+| 初期化・表示 | `setup()` / `draw()` |
+| 描画開始・継続・確定 | `pointerPressed(p)` / `pointerDragged(p)` / `pointerReleased()` |
+| ブラシの設定 | `setBrushSettings(settings)` |
+| レイヤー操作 | `addLayer()` / `selectLayer(id)` / `moveLayer(id, index)` / `deleteLayer(id)` |
+| 履歴操作 | `undo()` / `redo()` |
+
+`p` にはキャンバス左上を原点とする座標を `glm::vec2` で渡します。
+
+## 独自機能の追加
+
+### レイヤーごとに描画処理を変える
+
+[`LayerExtension`](./src/LayerExtension.h) を継承することで、独自の描画処理を持つレイヤーを作ることができます。`draw(ofFbo& source, float time)` をオーバーライドします。<br>`source` には確定済みの画像か、描画中のストロークを含むプレビューが渡されます。
+
+独自の描画処理を追加したレイヤーでも、表示・非表示の切り替え、不透明度の調整、
+並べ替え、削除とそのUndo/Redoなど、標準のレイヤー管理機能をそのまま利用できます。
+
+例えば、[サンプルプロジェクトのofApp.h](./example-basic/src/ofApp.h) で、
+以下のクラスを `BasicPaintApp` の前に定義すると、元画像を変えずにレイヤーの表示位置を左右に動かせます。
+
+```cpp
+#include <cmath>
+
+class SwayLayer : public paintcore::LayerExtension {
+public:
+    void draw(ofFbo& source, float time) override {
+        ofPushMatrix();
+        ofTranslate(10.0f * std::sin(time), 0.0f);
+        paintcore::LayerExtension::draw(source, time);
+        ofPopMatrix();
+    }
+};
+```
+
+`editor.setup();` の後で、この効果を持つレイヤーを追加します。
+
+```cpp
+editor.paint.addLayer(std::make_unique<SwayLayer>());
+```
+
+中間画像の確保には `setup()`、元画像の変更を検知してキャッシュを無効にするには `markDirty()` を利用できます。
+
+### 独自の操作をUndo/Redoに対応させる
+
+[`paintcore::HistoryAction<paintcore::PaintSession>`](./src/HistoryAction.h) を継承し、操作前後の状態を保持するクラスを作ります。`undo()` と `redo()` に状態を戻す処理と再適用する処理を実装し、操作が成功した後に履歴オブジェクト（`std::unique_ptr`）を  `editor.paint.recordAction(std::move(action))` で登録します。
+
+### 活用例
+
+[GlowingDrawing](https://github.com/ing-0701/GlowingDrawingForWEB) では、通常のレイヤーに加えて、描いた線が時間とともに明滅する発光レイヤーを実装しています。発光処理は [GlowFilter.cpp](https://github.com/ing-0701/GlowingDrawingForWEB/blob/main/src/GlowFilter.cpp) で確認できます。
