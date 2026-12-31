@@ -155,7 +155,7 @@ paintcoreui::PaintEditor editor{makePaintSettings()};
 並べ替え、削除とそのUndo/Redoなど、標準のレイヤー管理機能をそのまま利用できます。
 
 例えば、[サンプルプロジェクトのofApp.h](./example-basic/src/ofApp.h) で、
-以下のクラスを `BasicPaintApp` の前に定義すると、元画像を変えずにレイヤーの表示位置を左右に動かせます。
+以下のクラスを `ofApp` の前に定義すると、元画像を変えずにレイヤーの表示位置を左右に動かせます。
 
 ```cpp
 #include <cmath>
